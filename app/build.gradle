@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Values passed in by GitHub Actions (see .github/workflows/build-apk.yml).
+def env = { String name -> System.getenv(name) ?: '' }
+def runNumber = env('GITHUB_RUN_NUMBER') ? env('GITHUB_RUN_NUMBER').toInteger() : 1
+def keystoreFile = file('release.jks')
+
+android {
+    namespace 'com.danielokedara.versealarm'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.danielokedara.versealarm'
+        minSdk 26
+        targetSdk 36
+        // Each GitHub build gets a higher version so it installs over the old one.
+        versionCode runNumber
+        versionName "1.1." + runNumber
+
+        // Where the app downloads explanations from: this GitHub repository (owner/name).
+        buildConfigField 'String', 'LIBRARY_REPO', "\"${env('LIBRARY_REPO')}\""
+        // Optional YouVersion app key, for NIV/NLT/MSG/ESV/NKJV/AMP. Empty = KJV and WEB only.
+        buildConfigField 'String', 'YV_KEY', "\"${env('YVP_APP_KEY')}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreFile.exists()) {
+                storeFile keystoreFile
+                storePassword env('KEYSTORE_PASSWORD')
+                keyAlias 'versealarm'
+                keyPassword env('KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keystoreFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    androidResources {
+        noCompress 'txt'
+    }
+}

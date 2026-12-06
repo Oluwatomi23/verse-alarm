@@ -1,0 +1,46 @@
+name: Build explanation library
+
+# Writes the explanations and theme tags for every verse using your free Gemini key,
+# a few hundred verses per day, until the whole Bible is done. Safe to leave running:
+# once everything is finished, each run just exits.
+on:
+  schedule:
+    - cron: "23 */3 * * *"   # every 3 hours
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-library
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Write explanations
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MAX_MINUTES: "100"
+        run: python tools/build_library.py
+
+      - name: Save to the repository
+        run: |
+          git config user.name "verse-library-bot"
+          git config user.email "verse-library-bot@users.noreply.github.com"
+          git add library
+          if git diff --cached --quiet; then
+            echo "Nothing new this run."
+          else
+            git commit -m "Library: $(python3 -c "import json;s=json.load(open('library/status.json'));print(f\"{s['verses_done']:,} of {s['verses_total']:,} verses\")")"
+            git pull --rebase
+            git push
+          fi

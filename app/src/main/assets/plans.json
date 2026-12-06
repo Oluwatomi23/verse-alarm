@@ -1,0 +1,238 @@
+{
+ "sections": [
+  {
+   "id": "whole",
+   "name": "Whole Bible",
+   "desc": "Every verse, Genesis to Revelation",
+   "books": [
+    "*"
+   ]
+  },
+  {
+   "id": "gospels",
+   "name": "The Gospels",
+   "desc": "The life and teaching of Jesus",
+   "books": [
+    "MAT",
+    "MRK",
+    "LUK",
+    "JHN"
+   ]
+  },
+  {
+   "id": "psalms",
+   "name": "Psalms",
+   "desc": "Prayer, praise and honest emotion",
+   "books": [
+    "PSA"
+   ]
+  },
+  {
+   "id": "wisdom",
+   "name": "Wisdom",
+   "desc": "Proverbs, Job, Ecclesiastes and Song of Songs",
+   "books": [
+    "JOB",
+    "PRO",
+    "ECC",
+    "SNG"
+   ]
+  },
+  {
+   "id": "paul",
+   "name": "Paul's Letters",
+   "desc": "Romans to Philemon",
+   "books": [
+    "ROM",
+    "1CO",
+    "2CO",
+    "GAL",
+    "EPH",
+    "PHP",
+    "COL",
+    "1TH",
+    "2TH",
+    "1TI",
+    "2TI",
+    "TIT",
+    "PHM"
+   ]
+  },
+  {
+   "id": "letters",
+   "name": "Letters of Faith",
+   "desc": "Hebrews, James, Peter, John and Jude",
+   "books": [
+    "HEB",
+    "JAS",
+    "1PE",
+    "2PE",
+    "1JN",
+    "2JN",
+    "3JN",
+    "JUD"
+   ]
+  },
+  {
+   "id": "acts_rev",
+   "name": "Acts & Revelation",
+   "desc": "The early church and the hope to come",
+   "books": [
+    "ACT",
+    "REV"
+   ]
+  },
+  {
+   "id": "law",
+   "name": "Beginnings & the Law",
+   "desc": "Genesis to Deuteronomy",
+   "books": [
+    "GEN",
+    "EXO",
+    "LEV",
+    "NUM",
+    "DEU"
+   ]
+  },
+  {
+   "id": "history",
+   "name": "History of Israel",
+   "desc": "Joshua to Esther",
+   "books": [
+    "JOS",
+    "JDG",
+    "RUT",
+    "1SA",
+    "2SA",
+    "1KI",
+    "2KI",
+    "1CH",
+    "2CH",
+    "EZR",
+    "NEH",
+    "EST"
+   ]
+  },
+  {
+   "id": "major",
+   "name": "Major Prophets",
+   "desc": "Isaiah, Jeremiah, Lamentations, Ezekiel and Daniel",
+   "books": [
+    "ISA",
+    "JER",
+    "LAM",
+    "EZK",
+    "DAN"
+   ]
+  },
+  {
+   "id": "minor",
+   "name": "Minor Prophets",
+   "desc": "Hosea to Malachi",
+   "books": [
+    "HOS",
+    "JOL",
+    "AMO",
+    "OBA",
+    "JON",
+    "MIC",
+    "NAM",
+    "HAB",
+    "ZEP",
+    "HAG",
+    "ZEC",
+    "MAL"
+   ]
+  },
+  {
+   "id": "nt",
+   "name": "New Testament",
+   "desc": "Matthew to Revelation",
+   "books": [
+    "NT"
+   ]
+  },
+  {
+   "id": "ot",
+   "name": "Old Testament",
+   "desc": "Genesis to Malachi",
+   "books": [
+    "OT"
+   ]
+  }
+ ],
+ "themes": [
+  {
+   "id": "faith",
+   "name": "Faith & Trust",
+   "desc": "Trusting God when life is uncertain"
+  },
+  {
+   "id": "love",
+   "name": "Love",
+   "desc": "God's love, and loving others"
+  },
+  {
+   "id": "hope",
+   "name": "Hope",
+   "desc": "Looking forward with confidence"
+  },
+  {
+   "id": "peace",
+   "name": "Peace & Anxiety",
+   "desc": "Calm for worry and fear"
+  },
+  {
+   "id": "strength",
+   "name": "Strength & Courage",
+   "desc": "Help for hard days"
+  },
+  {
+   "id": "comfort",
+   "name": "Comfort & Healing",
+   "desc": "For grief, pain and sickness"
+  },
+  {
+   "id": "forgiveness",
+   "name": "Forgiveness & Mercy",
+   "desc": "Being forgiven and forgiving"
+  },
+  {
+   "id": "prayer",
+   "name": "Prayer",
+   "desc": "Talking with God"
+  },
+  {
+   "id": "promises",
+   "name": "God's Promises",
+   "desc": "What God has said He will do"
+  },
+  {
+   "id": "wisdom",
+   "name": "Wisdom & Guidance",
+   "desc": "Direction for decisions"
+  },
+  {
+   "id": "praise",
+   "name": "Praise & Thanksgiving",
+   "desc": "Gratitude and worship"
+  },
+  {
+   "id": "salvation",
+   "name": "Salvation & Grace",
+   "desc": "The good news of Jesus"
+  }
+ ],
+ "generation_order": [
+  "gospels",
+  "psalms",
+  "wisdom",
+  "paul",
+  "letters",
+  "acts_rev",
+  "law",
+  "history",
+  "major",
+  "minor"
+ ]
+}
