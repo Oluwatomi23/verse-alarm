@@ -41,7 +41,7 @@ jobs:
           # 1) The Java part of the engine (from the source code of that version)
           curl -fsSL -o sherpa-src.tgz "https://github.com/k2-fsa/sherpa-onnx/archive/refs/tags/v$V.tar.gz"
           tar xzf sherpa-src.tgz -C $R
-          SRC=$(find $R -type d -path '*java-api*/com/k2fsa/sherpa/onnx' | head -n 1)
+          SRC=$(find $R -type f -name OfflineTts.java -path '*/sherpa-onnx/java-api/*' -not -path '*example*' -printf '%h\n' | head -n 1)
           if [ -z "$SRC" ]; then echo "::error::Couldn't find the sherpa-onnx Java files"; exit 1; fi
           echo "Java API sources: $SRC"
           mkdir -p app/src/main/java/com/k2fsa/sherpa/onnx
