@@ -1,0 +1,87 @@
+# Verse Alarm (Android)
+
+An alarm clock that wakes you with a soft chime, then **reads a Bible verse aloud**, followed by its **context, meaning and impact today**, and a short **prayer**.
+
+- **Choose what to read:** a Bible section (the Gospels, Psalms, Wisdom, Paul's Letters, the Prophets…) or a theme (Faith, Peace & Anxiety, Strength, God's Promises…). The app works through it in a random order until it's finished, then moves on to the next part.
+- **Everyone gets their own verse.** No verse repeats until you've heard the whole Bible.
+- **No sign-ups or keys for your friends.** Explanations are written in advance on GitHub and downloaded by the app.
+- Shows on the lock screen with **Stop** and **Snooze**. Works offline with the KJV.
+
+---
+
+## How it fits together
+
+```
+GitHub (your free account, public repository)
+ ├── "Build explanation library"  every 3 hours, uses YOUR free Gemini key (kept secret)
+ │     → writes explanations + theme tags into library/  (a few hundred verses a day)
+ └── "Build Verse Alarm app"      builds the app → Releases page (share this link)
+
+Phone app → downloads explanations from your repository. No keys inside the app.
+```
+
+The whole Bible needs about **2,100 Gemini requests**. On Google's free plan that usually takes **about a week**, but it can take longer if Google lowers its free limits. Parts are done in this order: Gospels, Psalms, Wisdom, Paul's Letters, Letters of Faith, Acts & Revelation, then the Old Testament. Themes fill up as each part is finished. In the meantime the app picks verses that already have an explanation, and still reads the verse when one isn't ready yet.
+
+---
+
+## Setup (one time, about 15 minutes)
+
+### 1. Create the repository
+
+1. Sign in at **github.com**, click **+** → **New repository**.
+2. Name: `verse-alarm`, choose **Public**, then click **Create repository**.
+3. Click **uploading an existing file**. Unzip `VerseAlarm.zip`, open the `VerseAlarm` folder, select **everything inside** (including `.github`), drag it in, and click **Commit changes**.
+
+### 2. Add your secrets (kept hidden, even in a public repository)
+
+Go to **Settings → Secrets and variables → Actions → New repository secret**, and add each of these:
+
+| Name | Value |
+|---|---|
+| `GEMINI_API_KEY` | your free key from aistudio.google.com/apikey |
+| `KEYSTORE_BASE64` | the whole contents of `KEYSTORE_BASE64.txt` (sent separately) |
+| `KEYSTORE_PASSWORD` | the contents of `KEYSTORE_PASSWORD.txt` (sent separately) |
+
+Keep the two keystore files somewhere safe, like Google Drive. You need the same signing key for every update, and for Google Play later.
+
+### 3. Turn on the workflows
+
+1. Open the **Actions** tab. If GitHub asks, click **I understand my workflows, go ahead and enable them**.
+2. Click **Build explanation library** → **Run workflow** → **Run workflow**. This starts writing explanations right away. After that it runs by itself every 3 hours.
+3. Click **Build Verse Alarm app** → **Run workflow**. In about 5 minutes it turns green.
+   - If either one shows a red ✗, open it, copy the red error text and send it to Claude.
+
+### 4. Install and share
+
+- Open the repository's **Releases** page (right-hand side) on your phone, download `VerseAlarm-v…apk` and install it. Allow "unknown sources" when asked.
+- **To share:** send friends the Releases page link, or the APK file itself by WhatsApp. They don't need GitHub or any keys.
+- When they open the app: allow notifications, tap **Fix** on any yellow box, set the alarm time, choose what to read, then tap **Test the alarm now**.
+
+---
+
+## Updating the app
+
+Upload changed files to the repository (Add file → Upload files → Commit). A new version appears under Releases. Install it over the old one; settings and progress are kept.
+
+## Google Play (later)
+
+Each build also produces a Play Store file (`.aab`). You'll find it on the build's run page under **Artifacts**. When you're ready:
+
+1. Pay the one-time **$25** at play.google.com/console and verify your ID.
+2. Create the app. Upload the `.aab` to **Closed testing**, add **12+ friends** as testers, and keep them opted in for **14 days**.
+3. Then apply for production.
+
+You'll also need:
+
+- **Privacy policy:** use the link to `PRIVACY.md` in this repository.
+- **Content rating, data safety and app access forms:** the app collects no data and has no login.
+- **Exact alarm and full-screen intent declarations:** choose "Alarm clock".
+
+## Good to know
+
+- **Strict battery phones** (Tecno, Infinix, itel, Samsung, Xiaomi, Oppo): set Settings → Apps → Verse Alarm → Battery to **Unrestricted**.
+- **To change the voice:** go to Settings → search "Text-to-speech" → pick an engine and voice.
+- **Without internet** the alarm still rings and reads the KJV.
+- **NIV, NLT, MSG and other versions** appear if you add a `YVP_APP_KEY` secret (from platform.youversion.com) and rebuild. Without it the app offers KJV and WEB, which are both public domain.
+
+Explanations are written by Google Gemini from the KJV text and may contain mistakes; always read Scripture in context.
