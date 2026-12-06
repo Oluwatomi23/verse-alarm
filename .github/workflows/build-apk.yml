@@ -31,6 +31,25 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
+      - name: Add the built-in voice engine (sherpa-onnx)
+        run: |
+          V=1.13.8
+          curl -fsSL -o sherpa-src.tgz "https://github.com/k2-fsa/sherpa-onnx/archive/refs/tags/v$V.tar.gz"
+          tar xzf sherpa-src.tgz
+          mkdir -p app/src/main/java/com/k2fsa/sherpa/onnx
+          SRC=$(find sherpa-onnx-$V -type d -path '*java-api*/com/k2fsa/sherpa/onnx' | head -n 1)
+          echo "Java API sources: $SRC"
+          cp "$SRC"/*.java app/src/main/java/com/k2fsa/sherpa/onnx/
+          # drop any desktop-only files (none expected)
+          grep -lE '^import (javax\.sound|java\.awt|javax\.swing|java\.lang\.management|sun\.)' app/src/main/java/com/k2fsa/sherpa/onnx/*.java | xargs -r rm -v || true
+          curl -fsSL -o sherpa-android.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$V/sherpa-onnx-v$V-android.tar.bz2"
+          tar xjf sherpa-android.tar.bz2
+          for a in arm64-v8a armeabi-v7a; do
+            mkdir -p app/src/main/jniLibs/$a
+            cp jniLibs/$a/*.so app/src/main/jniLibs/$a/
+          done
+          ls -la app/src/main/jniLibs/*
+
       - name: Restore signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
