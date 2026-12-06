@@ -13,8 +13,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 
@@ -42,29 +42,25 @@ public final class ContentFetcher {
     // ------------------------------------------------------------------ Verse text
 
     public static VerseText verseText(Context ctx, Bible.Verse v, String code) {
-        SharedPreferences p = Prefs.get(ctx);
-        String cacheKey = "text_" + code;
-        String cached = p.getString(cacheKey, null);
-        String prefix = VerseOfDay.today() + "|" + v.index + "|";
-        if (cached != null && cached.startsWith(prefix)) {
-            return new VerseText(code, cached.substring(prefix.length()), null);
+        if (code.equals("KJV")) return new VerseText("KJV", v.kjv, null);
+        if (Bible.isBundled(code)) { // ASV and WEB are built into the app
+            String text = Bible.lines(ctx, code, v.index, v.index).get(0);
+            if (!text.isEmpty()) return new VerseText(code, text, null);
+            return new VerseText("KJV", v.kjv, "This verse isn't in the " + Versions.name(code) + ", so here is the King James Version.");
         }
 
-        if (code.equals("KJV")) return new VerseText("KJV", v.kjv, null);
+        SharedPreferences p = Prefs.get(ctx);
+        String cacheKey = "text_" + code + "_" + v.index;
+        String cached = p.getString(cacheKey, null);
+        if (cached != null) return new VerseText(code, cached, null);
 
         String reason;
         try {
-            String text;
-            if (code.equals("WEB")) {
-                text = fetchWeb(v);
-            } else {
-                String key = BuildConfig.YV_KEY;
-                if (key.isEmpty()) throw new IOException("this version isn't available in this build");
-                text = fetchYouVersion(ctx, key, v, code);
-            }
-            text = clean(text);
+            String key = BuildConfig.YV_KEY;
+            if (key.isEmpty()) throw new IOException("this version isn't available in this build");
+            String text = clean(fetchYouVersion(ctx, key, v, code));
             if (text.isEmpty()) throw new IOException("the verse came back empty");
-            p.edit().putString(cacheKey, prefix + text).apply();
+            p.edit().putString(cacheKey, text).apply();
             return new VerseText(code, text, null);
         } catch (Exception e) {
             Log.w(TAG, "Could not fetch " + code, e);
@@ -74,20 +70,11 @@ public final class ContentFetcher {
         return new VerseText("KJV", v.kjv, note);
     }
 
-    private static String fetchWeb(Bible.Verse v) throws IOException {
-        String ref = URLEncoder.encode(v.reference(), "UTF-8");
-        String body = http("GET", "https://bible-api.com/" + ref + "?translation=web", null, null);
-        try {
-            return new JSONObject(body).getString("text");
-        } catch (Exception e) {
-            throw new IOException("unexpected reply from bible-api.com");
-        }
-    }
-
     private static String fetchYouVersion(Context ctx, String key, Bible.Verse v, String code) throws IOException {
         Map<String, String> h = new HashMap<>();
         h.put("X-YVP-App-Key", key);
-        int id = youVersionId(ctx, key, code);
+        int id = Versions.youVersionId(ctx, code);
+        if (id < 0) throw new IOException("your YouVersion key isn't licensed for " + code);
         String body;
         try {
             body = http("GET", YV_BASE + "/bibles/" + id + "/passages/" + v.usfmRef() + "?format=text", h, null);
@@ -105,42 +92,59 @@ public final class ContentFetcher {
         }
     }
 
-    /** Looks up the version's ID for this key once, then remembers it. */
-    private static int youVersionId(Context ctx, String key, String code) {
-        SharedPreferences p = Prefs.get(ctx);
-        String cacheKey = "yv_id_" + code + "_" + key.hashCode();
-        int cached = p.getInt(cacheKey, -1);
-        if (cached > 0) return cached;
-        int found = -1;
+    /**
+     * A whole chapter from YouVersion, one entry per verse ("" where missing), cached on the phone.
+     * Fetches several verses at once to keep it quick. Call off the main thread.
+     */
+    public static List<String> chapterText(Context ctx, String code, String usfm, int chapter, int count) {
+        java.io.File dir = new java.io.File(ctx.getFilesDir(), "yv");
+        if (!dir.exists()) dir.mkdirs();
+        java.io.File f = new java.io.File(dir, code + "_" + usfm + "_" + chapter + ".json");
+        final String[] out = new String[count];
+        java.util.Arrays.fill(out, "");
         try {
-            Map<String, String> h = new HashMap<>();
-            h.put("X-YVP-App-Key", key);
-            String token = null;
-            for (int page = 0; page < 20 && found < 0; page++) {
-                String url = YV_BASE + "/bibles?language_ranges[]=en&page_size=99";
-                if (token != null) url += "&page_token=" + URLEncoder.encode(token, "UTF-8");
-                JSONObject json = new JSONObject(http("GET", url, h, null));
-                JSONArray data = json.optJSONArray("data");
-                if (data != null) {
-                    for (int i = 0; i < data.length(); i++) {
-                        JSONObject b = data.getJSONObject(i);
-                        if (code.equalsIgnoreCase(b.optString("abbreviation"))) {
-                            found = b.getInt("id");
-                            break;
-                        }
-                    }
+            if (f.exists()) {
+                JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+                boolean complete = a.length() == count;
+                for (int i = 0; i < count && i < a.length(); i++) {
+                    out[i] = a.optString(i, "");
+                    if (out[i].isEmpty()) complete = false;
                 }
-                token = json.optString("next_page_token", null);
-                if (token == null || token.isEmpty() || token.equals("null")) break;
+                if (complete) return java.util.Arrays.asList(out);
             }
-        } catch (Exception e) {
-            Log.w(TAG, "YouVersion lookup failed", e);
+        } catch (Exception ignored) {
         }
-        if (found > 0) {
-            p.edit().putInt(cacheKey, found).apply();
-            return found;
+        String key = BuildConfig.YV_KEY;
+        int id = Versions.youVersionId(ctx, code);
+        if (key.isEmpty() || id < 0) return java.util.Arrays.asList(out);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(6);
+        for (int i = 0; i < count; i++) {
+            if (!out[i].isEmpty()) continue;
+            final int idx = i;
+            pool.execute(() -> {
+                try {
+                    Map<String, String> h = new HashMap<>();
+                    h.put("X-YVP-App-Key", key);
+                    String body = http("GET", YV_BASE + "/bibles/" + id + "/passages/" + usfm + "." + chapter + "." + (idx + 1)
+                            + "?format=text", h, null);
+                    out[idx] = clean(new JSONObject(body).optString("content", ""));
+                } catch (Exception e) {
+                    out[idx] = "";
+                }
+            });
         }
-        return Versions.defaultYouVersionId(code);
+        pool.shutdown();
+        try {
+            pool.awaitTermination(60, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        }
+        try {
+            JSONArray a = new JSONArray();
+            for (String t : out) a.put(t == null ? "" : t);
+            java.nio.file.Files.write(f.toPath(), a.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+        return java.util.Arrays.asList(out);
     }
 
     // ------------------------------------------------------------------ HTTP
@@ -156,7 +160,7 @@ public final class ContentFetcher {
         }
     }
 
-    private static String http(String method, String url, Map<String, String> headers, String body) throws IOException {
+    static String http(String method, String url, Map<String, String> headers, String body) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
             c.setRequestMethod(method);

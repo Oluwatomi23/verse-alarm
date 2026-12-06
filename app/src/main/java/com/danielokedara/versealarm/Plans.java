@@ -8,11 +8,15 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The parts of the Bible a user can choose to work through: sections (from plans.json) and themes. */
+/**
+ * The parts of the Bible a user can choose: sections (read passage by passage, in order)
+ * and themes (one verse a day). Defined in assets/plans.json.
+ */
 public final class Plans {
     private Plans() {}
 
@@ -23,13 +27,15 @@ public final class Plans {
         public final String id;
         public final String name;
         public final String desc;
+        public final String emoji;
         public final boolean isTheme;
         final List<String> books;
 
-        Plan(String id, String name, String desc, boolean isTheme, List<String> books) {
+        Plan(String id, String name, String desc, String emoji, boolean isTheme, List<String> books) {
             this.id = id;
             this.name = name;
             this.desc = desc;
+            this.emoji = emoji;
             this.isTheme = isTheme;
             this.books = books;
         }
@@ -37,34 +43,38 @@ public final class Plans {
 
     private static List<Plan> sections;
     private static List<Plan> themes;
-    private static final Map<String, int[]> sectionPools = new HashMap<>();
+    private static final Map<String, int[]> chapterOrders = new HashMap<>();
 
     private static synchronized void load(Context ctx) {
         if (sections != null) return;
-        sections = new ArrayList<>();
-        themes = new ArrayList<>();
+        List<Plan> s = new ArrayList<>();
+        List<Plan> t = new ArrayList<>();
         try (InputStream in = ctx.getAssets().open("plans.json")) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
             JSONObject json = new JSONObject(out.toString("UTF-8"));
-            JSONArray s = json.getJSONArray("sections");
-            for (int i = 0; i < s.length(); i++) {
-                JSONObject o = s.getJSONObject(i);
+            JSONArray a = json.getJSONArray("sections");
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
                 JSONArray b = o.getJSONArray("books");
                 List<String> books = new ArrayList<>();
                 for (int j = 0; j < b.length(); j++) books.add(b.getString(j));
-                sections.add(new Plan(o.getString("id"), o.getString("name"), o.getString("desc"), false, books));
+                s.add(new Plan(o.getString("id"), o.getString("name"), o.getString("desc"),
+                        o.optString("emoji", "📖"), false, books));
             }
-            JSONArray t = json.getJSONArray("themes");
-            for (int i = 0; i < t.length(); i++) {
-                JSONObject o = t.getJSONObject(i);
-                themes.add(new Plan(o.getString("id"), o.getString("name"), o.getString("desc"), true, null));
+            JSONArray th = json.getJSONArray("themes");
+            for (int i = 0; i < th.length(); i++) {
+                JSONObject o = th.getJSONObject(i);
+                t.add(new Plan(o.getString("id"), o.getString("name"), o.getString("desc"),
+                        o.optString("emoji", "✨"), true, null));
             }
         } catch (Exception e) {
             throw new RuntimeException("Could not read plans.json", e);
         }
+        sections = s;
+        themes = t;
     }
 
     public static List<Plan> sections(Context ctx) {
@@ -77,15 +87,9 @@ public final class Plans {
         return themes;
     }
 
-    /** Sections first, then themes. */
-    public static List<Plan> all(Context ctx) {
-        List<Plan> all = new ArrayList<>(sections(ctx));
-        all.addAll(themes(ctx));
-        return all;
-    }
-
     public static Plan byId(Context ctx, String id) {
-        for (Plan p : all(ctx)) if (p.id.equals(id)) return p;
+        for (Plan p : sections(ctx)) if (p.id.equals(id)) return p;
+        for (Plan p : themes(ctx)) if (p.id.equals(id)) return p;
         return sections(ctx).get(0);
     }
 
@@ -97,28 +101,33 @@ public final class Plans {
         Prefs.get(ctx).edit().putString(CURRENT, id).apply();
     }
 
-    /** Verse indexes in this plan. Themes come from the downloaded library and grow over time. */
-    public static int[] pool(Context ctx, Plan p) {
-        if (p.isTheme) return Library.themePool(ctx, p.id);
-        synchronized (sectionPools) {
-            int[] cached = sectionPools.get(p.id);
+    /** Chapter ordinals of a section, in reading order. */
+    public static int[] chapters(Context ctx, Plan p) {
+        if (p.isTheme) return new int[0];
+        synchronized (chapterOrders) {
+            int[] cached = chapterOrders.get(p.id);
             if (cached != null) return cached;
             List<Bible.Book> books = Bible.books(ctx);
-            List<int[]> ranges = new ArrayList<>();
-            int total = 0;
+            List<Integer> list = new ArrayList<>();
+            int ordinal = 0;
             for (int i = 0; i < books.size(); i++) {
                 Bible.Book b = books.get(i);
-                if (includes(p.books, b.usfm, i)) {
-                    ranges.add(new int[]{b.startIndex, b.totalVerses});
-                    total += b.totalVerses;
+                boolean in = includes(p.books, b.usfm, i);
+                for (int c = 0; c < b.verseCounts.length; c++) {
+                    if (in) list.add(ordinal);
+                    ordinal++;
                 }
             }
-            int[] pool = new int[total];
-            int k = 0;
-            for (int[] r : ranges) for (int j = 0; j < r[1]; j++) pool[k++] = r[0] + j;
-            sectionPools.put(p.id, pool);
-            return pool;
+            int[] a = new int[list.size()];
+            for (int i = 0; i < a.length; i++) a[i] = list.get(i);
+            chapterOrders.put(p.id, a);
+            return a;
         }
+    }
+
+    /** Verse indexes for a theme (grows as the explanation library is built). */
+    public static int[] themeVerses(Context ctx, Plan p) {
+        return p.isTheme ? Library.themePool(ctx, p.id) : new int[0];
     }
 
     private static boolean includes(List<String> books, String usfm, int bookNumber) {
@@ -130,15 +139,34 @@ public final class Plans {
         return false;
     }
 
-    /** The next plan (after {@code finished}) that still has verses left, for when a part is completed. */
-    public static Plan nextWithVersesLeft(Context ctx, Plan finished, java.util.BitSet used) {
-        List<Plan> list = finished.isTheme ? themes(ctx) : sections(ctx);
-        int start = list.indexOf(finished);
-        for (int step = 1; step <= list.size(); step++) {
+    /** 0..1 progress through a plan. */
+    public static double progress(Context ctx, Plan p, BitSet readChapters, BitSet heardVerses) {
+        if (p.isTheme) {
+            int[] pool = themeVerses(ctx, p);
+            return pool.length == 0 ? 0 : Picker.countUsed(pool, heardVerses) / (double) pool.length;
+        }
+        int[] order = chapters(ctx, p);
+        int[] cv = Bible.chapterVerseCounts(ctx);
+        int total = PlanMath.totalVerses(order, cv);
+        return total == 0 ? 0 : 1.0 - PlanMath.unreadVerses(order, cv, readChapters) / (double) total;
+    }
+
+    public static boolean finished(Context ctx, Plan p, BitSet readChapters, BitSet heardVerses) {
+        if (p.isTheme) {
+            int[] pool = themeVerses(ctx, p);
+            return pool.length > 0 && Library.complete(ctx) && Picker.countUsed(pool, heardVerses) >= pool.length;
+        }
+        return PlanMath.unreadVerses(chapters(ctx, p), Bible.chapterVerseCounts(ctx), readChapters) == 0;
+    }
+
+    /** The next plan of the same kind with something left, for when a part is completed. */
+    public static Plan next(Context ctx, Plan done, BitSet readChapters, BitSet heardVerses) {
+        List<Plan> list = done.isTheme ? themes(ctx) : sections(ctx);
+        int start = list.indexOf(done);
+        for (int step = 1; step < list.size(); step++) {
             Plan p = list.get((start + step) % list.size());
-            if (p.id.equals(finished.id)) continue;
-            int[] pool = pool(ctx, p);
-            if (pool.length > Picker.countUsed(pool, used)) return p;
+            if (p.isTheme && themeVerses(ctx, p).length == 0) continue;
+            if (!finished(ctx, p, readChapters, heardVerses)) return p;
         }
         return byId(ctx, WHOLE);
     }

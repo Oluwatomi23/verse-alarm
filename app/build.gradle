@@ -57,7 +57,4 @@ android {
         checkReleaseBuilds false
     }
 
-    androidResources {
-        noCompress 'txt'
-    }
 }

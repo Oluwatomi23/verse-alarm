@@ -6,7 +6,8 @@
    "desc": "Every verse, Genesis to Revelation",
    "books": [
     "*"
-   ]
+   ],
+   "emoji": "📖"
   },
   {
    "id": "gospels",
@@ -17,7 +18,8 @@
     "MRK",
     "LUK",
     "JHN"
-   ]
+   ],
+   "emoji": "🐑"
   },
   {
    "id": "psalms",
@@ -25,7 +27,8 @@
    "desc": "Prayer, praise and honest emotion",
    "books": [
     "PSA"
-   ]
+   ],
+   "emoji": "🎵"
   },
   {
    "id": "wisdom",
@@ -36,7 +39,8 @@
     "PRO",
     "ECC",
     "SNG"
-   ]
+   ],
+   "emoji": "💎"
   },
   {
    "id": "paul",
@@ -56,7 +60,8 @@
     "2TI",
     "TIT",
     "PHM"
-   ]
+   ],
+   "emoji": "✉️"
   },
   {
    "id": "letters",
@@ -71,7 +76,8 @@
     "2JN",
     "3JN",
     "JUD"
-   ]
+   ],
+   "emoji": "🕊️"
   },
   {
    "id": "acts_rev",
@@ -80,7 +86,8 @@
    "books": [
     "ACT",
     "REV"
-   ]
+   ],
+   "emoji": "🔥"
   },
   {
    "id": "law",
@@ -92,7 +99,8 @@
     "LEV",
     "NUM",
     "DEU"
-   ]
+   ],
+   "emoji": "⛰️"
   },
   {
    "id": "history",
@@ -111,7 +119,8 @@
     "EZR",
     "NEH",
     "EST"
-   ]
+   ],
+   "emoji": "👑"
   },
   {
    "id": "major",
@@ -123,7 +132,8 @@
     "LAM",
     "EZK",
     "DAN"
-   ]
+   ],
+   "emoji": "📯"
   },
   {
    "id": "minor",
@@ -142,7 +152,8 @@
     "HAG",
     "ZEC",
     "MAL"
-   ]
+   ],
+   "emoji": "🌿"
   },
   {
    "id": "nt",
@@ -150,7 +161,8 @@
    "desc": "Matthew to Revelation",
    "books": [
     "NT"
-   ]
+   ],
+   "emoji": "🌅"
   },
   {
    "id": "ot",
@@ -158,69 +170,82 @@
    "desc": "Genesis to Malachi",
    "books": [
     "OT"
-   ]
+   ],
+   "emoji": "📜"
   }
  ],
  "themes": [
   {
    "id": "faith",
    "name": "Faith & Trust",
-   "desc": "Trusting God when life is uncertain"
+   "desc": "Trusting God when life is uncertain",
+   "emoji": "⚓"
   },
   {
    "id": "love",
    "name": "Love",
-   "desc": "God's love, and loving others"
+   "desc": "God's love, and loving others",
+   "emoji": "❤️"
   },
   {
    "id": "hope",
    "name": "Hope",
-   "desc": "Looking forward with confidence"
+   "desc": "Looking forward with confidence",
+   "emoji": "☀️"
   },
   {
    "id": "peace",
    "name": "Peace & Anxiety",
-   "desc": "Calm for worry and fear"
+   "desc": "Calm for worry and fear",
+   "emoji": "🕊️"
   },
   {
    "id": "strength",
    "name": "Strength & Courage",
-   "desc": "Help for hard days"
+   "desc": "Help for hard days",
+   "emoji": "🦁"
   },
   {
    "id": "comfort",
    "name": "Comfort & Healing",
-   "desc": "For grief, pain and sickness"
+   "desc": "For grief, pain and sickness",
+   "emoji": "🤲"
   },
   {
    "id": "forgiveness",
    "name": "Forgiveness & Mercy",
-   "desc": "Being forgiven and forgiving"
+   "desc": "Being forgiven and forgiving",
+   "emoji": "🌸"
   },
   {
    "id": "prayer",
    "name": "Prayer",
-   "desc": "Talking with God"
+   "desc": "Talking with God",
+   "emoji": "🙏"
   },
   {
    "id": "promises",
    "name": "God's Promises",
-   "desc": "What God has said He will do"
+   "desc": "What God has said He will do",
+   "emoji": "🌈"
   },
   {
    "id": "wisdom",
    "name": "Wisdom & Guidance",
-   "desc": "Direction for decisions"
+   "desc": "Direction for decisions",
+   "emoji": "💡"
   },
   {
    "id": "praise",
    "name": "Praise & Thanksgiving",
-   "desc": "Gratitude and worship"
+   "desc": "Gratitude and worship",
+   "emoji": "🎶"
   },
   {
    "id": "salvation",
    "name": "Salvation & Grace",
-   "desc": "The good news of Jesus"
+   "desc": "The good news of Jesus",
+   "emoji": "✝️"
   }
  ],
  "generation_order": [

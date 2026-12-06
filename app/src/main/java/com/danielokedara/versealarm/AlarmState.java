@@ -12,11 +12,15 @@ public final class AlarmState {
     }
 
     public static volatile boolean ringing;
+    /** True when reading on request (Listen/Replay) rather than as a wake-up alarm. */
+    public static volatile boolean listenOnly;
     public static volatile String reference;
     public static volatile String versionCode;
     public static volatile String text;
     public static volatile String note;
     public static volatile String partName;
+    public static volatile String passage;
+    public static volatile int verseIndex = -1;
     public static volatile String explanation;
     public static volatile String status;
 
@@ -30,6 +34,8 @@ public final class AlarmState {
         text = null;
         note = null;
         partName = null;
+        passage = null;
+        verseIndex = -1;
         explanation = null;
         status = "Preparing today's verse…";
         changed();

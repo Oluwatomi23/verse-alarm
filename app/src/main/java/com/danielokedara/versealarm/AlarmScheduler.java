@@ -27,7 +27,7 @@ public final class AlarmScheduler {
             am.cancel(op);
             return;
         }
-        set(ctx, am, nextTrigger(Prefs.hour(ctx), Prefs.minute(ctx)), op);
+        set(ctx, am, nextTrigger(Prefs.hour(ctx), Prefs.minute(ctx), Prefs.days(ctx)), op);
     }
 
     public static void snooze(Context ctx, int minutes) {
@@ -46,14 +46,20 @@ public final class AlarmScheduler {
     /** Next time the alarm will ring, in millis, or -1 if it's off. */
     public static long nextTriggerMillis(Context ctx) {
         if (!Prefs.enabled(ctx)) return -1;
-        return nextTrigger(Prefs.hour(ctx), Prefs.minute(ctx));
+        return nextTrigger(Prefs.hour(ctx), Prefs.minute(ctx), Prefs.days(ctx));
     }
 
-    static long nextTrigger(int hour, int minute) {
+    /** Next time at hour:minute on one of the chosen weekdays (bit 0 = Monday … bit 6 = Sunday). */
+    static long nextTrigger(int hour, int minute, int dayMask) {
+        if ((dayMask & 0x7F) == 0) dayMask = 0x7F;
         // +30 s so an alarm that has just fired never reschedules itself for the same minute.
         ZonedDateTime now = ZonedDateTime.now().plusSeconds(30);
         ZonedDateTime t = now.withHour(hour).withMinute(minute).withSecond(0).withNano(0);
-        if (!t.isAfter(now)) t = t.plusDays(1);
+        for (int i = 0; i < 8; i++) {
+            int bit = 1 << (t.getDayOfWeek().getValue() - 1);
+            if (t.isAfter(now) && (dayMask & bit) != 0) break;
+            t = t.plusDays(1).withHour(hour).withMinute(minute);
+        }
         return t.toInstant().toEpochMilli();
     }
 

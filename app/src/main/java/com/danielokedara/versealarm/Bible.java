@@ -50,17 +50,22 @@ public final class Bible {
         public String usfmRef() { return book.usfm + "." + chapter + "." + verse; }
 
         /** e.g. John 3:16 */
-        public String reference() { return book.name + " " + chapter + ":" + verse; }
+        public String reference() { return (book.name.equals("Psalms") ? "Psalm" : book.name) + " " + chapter + ":" + verse; }
 
         /** e.g. "First John, chapter 3, verse 16" so text-to-speech reads it naturally. */
         public String spokenReference() {
-            String name = book.name;
-            if (name.startsWith("1 ")) name = "First " + name.substring(2);
-            else if (name.startsWith("2 ")) name = "Second " + name.substring(2);
-            else if (name.startsWith("3 ")) name = "Third " + name.substring(2);
+            String name = spokenBookName(book.name);
             if (name.equals("Psalms")) name = "Psalm";
             return name + ", chapter " + chapter + ", verse " + verse;
         }
+    }
+
+    /** "1 John" -> "First John" so text-to-speech reads it naturally. */
+    public static String spokenBookName(String name) {
+        if (name.startsWith("1 ")) return "First " + name.substring(2);
+        if (name.startsWith("2 ")) return "Second " + name.substring(2);
+        if (name.startsWith("3 ")) return "Third " + name.substring(2);
+        return name;
     }
 
     private static List<Book> books;
@@ -125,7 +130,7 @@ public final class Bible {
                     offset -= count;
                     chapter++;
                 }
-                return new Verse(index, b, chapter, offset + 1, readLines(ctx, index, index).get(0));
+                return new Verse(index, b, chapter, offset + 1, lines(ctx, "KJV", index, index).get(0));
             }
         }
         throw new IllegalArgumentException("Verse index out of range: " + index);
@@ -146,9 +151,126 @@ public final class Bible {
         return sb.toString().trim();
     }
 
+    // ------------------------------------------------------------------ Chapters
+
+    private static int[] chapterVerses;   // verse count per chapter ordinal (0..1188)
+    private static int[] chapterStarts;   // first verse index per chapter ordinal
+    private static int[] chapterBook;     // book number per chapter ordinal
+
+    private static synchronized void buildChapters(Context ctx) {
+        if (chapterVerses != null) return;
+        List<Book> bs = books(ctx);
+        int n = 0;
+        for (Book b : bs) n += b.verseCounts.length;
+        int[] cv = new int[n], cs = new int[n], cb = new int[n];
+        int k = 0;
+        for (int bi = 0; bi < bs.size(); bi++) {
+            Book b = bs.get(bi);
+            int start = b.startIndex;
+            for (int c = 0; c < b.verseCounts.length; c++) {
+                cv[k] = b.verseCounts[c];
+                cs[k] = start;
+                cb[k] = bi;
+                start += b.verseCounts[c];
+                k++;
+            }
+        }
+        chapterVerses = cv;
+        chapterStarts = cs;
+        chapterBook = cb;
+    }
+
+    public static int chapterCount(Context ctx) {
+        buildChapters(ctx);
+        return chapterVerses.length;
+    }
+
+    public static int[] chapterVerseCounts(Context ctx) {
+        buildChapters(ctx);
+        return chapterVerses;
+    }
+
+    /** Global chapter number (0-based) for a book and chapter, or -1. */
+    public static int chapterOrdinal(Context ctx, String usfm, int chapter) {
+        buildChapters(ctx);
+        List<Book> bs = books(ctx);
+        int k = 0;
+        for (Book b : bs) {
+            if (b.usfm.equals(usfm)) return (chapter >= 1 && chapter <= b.verseCounts.length) ? k + chapter - 1 : -1;
+            k += b.verseCounts.length;
+        }
+        return -1;
+    }
+
+    public static Book bookOfChapter(Context ctx, int ordinal) {
+        buildChapters(ctx);
+        return books(ctx).get(chapterBook[ordinal]);
+    }
+
+    /** 1-based chapter number within its book. */
+    public static int chapterNumber(Context ctx, int ordinal) {
+        buildChapters(ctx);
+        Book b = bookOfChapter(ctx, ordinal);
+        int first = chapterOrdinal(ctx, b.usfm, 1);
+        return ordinal - first + 1;
+    }
+
+    public static int chapterFirstVerse(Context ctx, int ordinal) {
+        buildChapters(ctx);
+        return chapterStarts[ordinal];
+    }
+
+    /** Chapter ordinal containing a verse index. */
+    public static int chapterOfVerse(Context ctx, int verseIndex) {
+        buildChapters(ctx);
+        int lo = 0, hi = chapterStarts.length - 1;
+        while (lo < hi) {
+            int mid = (lo + hi + 1) >>> 1;
+            if (chapterStarts[mid] <= verseIndex) lo = mid; else hi = mid - 1;
+        }
+        return lo;
+    }
+
+    public static Book book(Context ctx, String usfm) {
+        for (Book b : books(ctx)) if (b.usfm.equals(usfm)) return b;
+        return books(ctx).get(0);
+    }
+
+    /** Text of verses [from, to] in a bundled version (KJV, ASV or WEB). */
+    public static List<String> lines(Context ctx, String version, int from, int to) {
+        String file = version.equals("ASV") ? "asv.txt" : version.equals("WEB") ? "web.txt" : "kjv.txt";
+        String key = file + ":" + from + ":" + to;
+        synchronized (CACHE) {
+            List<String> hit = CACHE.get(key);
+            if (hit != null) return hit;
+        }
+        List<String> result = readLines(ctx, file, from, to);
+        synchronized (CACHE) {
+            CACHE.put(key, result);
+        }
+        return result;
+    }
+
+    /** Small cache of recently read verses and chapters. */
+    private static final java.util.LinkedHashMap<String, List<String>> CACHE =
+            new java.util.LinkedHashMap<String, List<String>>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, List<String>> eldest) {
+                    return size() > 60;
+                }
+            };
+
+    public static boolean isBundled(String version) {
+        return version.equals("KJV") || version.equals("ASV") || version.equals("WEB");
+    }
+
     private static List<String> readLines(Context ctx, int from, int to) {
+        return readLines(ctx, "kjv.txt", from, to);
+    }
+
+    private static List<String> readLines(Context ctx, String file, int from, int to) {
         List<String> out = new ArrayList<>();
-        try (BufferedReader r = open(ctx, "kjv.txt")) {
+        try (BufferedReader r = open(ctx, file)) {
             String line;
             int i = 0;
             while ((line = r.readLine()) != null && i <= to) {
@@ -156,7 +278,7 @@ public final class Bible {
                 i++;
             }
         } catch (IOException e) {
-            throw new RuntimeException("Could not read kjv.txt", e);
+            throw new RuntimeException("Could not read " + file, e);
         }
         return out;
     }

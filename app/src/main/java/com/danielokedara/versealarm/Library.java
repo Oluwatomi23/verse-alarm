@@ -32,6 +32,7 @@ public final class Library {
     private static boolean complete;
     private static int versesDone;
     private static JSONObject themes;
+    private static BitSet themed;
 
     public static boolean configured() {
         return !BuildConfig.LIBRARY_REPO.isEmpty();
@@ -85,6 +86,7 @@ public final class Library {
         complete = false;
         versesDone = 0;
         themes = null;
+        themed = null;
         if (!status.exists()) return;
         try {
             JSONObject s = new JSONObject(readFile(status));
@@ -102,7 +104,17 @@ public final class Library {
             }
             explained = bits;
             File t = new File(dir(ctx), "themes.json");
-            if (t.exists()) themes = new JSONObject(readFile(t));
+            if (t.exists()) {
+                themes = new JSONObject(readFile(t));
+                BitSet all = new BitSet(PlanMath.TOTAL_VERSES);
+                java.util.Iterator<String> keys = themes.keys();
+                while (keys.hasNext()) {
+                    JSONArray a = themes.optJSONArray(keys.next());
+                    if (a == null) continue;
+                    for (int i = 0; i < a.length(); i++) all.set(a.optInt(i));
+                }
+                themed = all;
+            }
         } catch (Exception e) {
             Log.w(TAG, "Could not read library status", e);
         }
@@ -124,6 +136,12 @@ public final class Library {
         return versesDone;
     }
 
+    /** Verses tagged with any theme (the more devotional ones), or null if unknown. */
+    public static synchronized BitSet themedVerses(Context ctx) {
+        parse(ctx);
+        return themed;
+    }
+
     public static synchronized int[] themePool(Context ctx, String id) {
         parse(ctx);
         if (themes == null) return new int[0];
@@ -137,34 +155,47 @@ public final class Library {
     // ------------------------------------------------------------------ Explanations
 
     /**
-     * Returns the explanation as four labelled lines (Context/Meaning/Impact today/Prayer),
-     * or null if it isn't written yet or can't be downloaded. Call off the main thread.
+     * All explanations written so far for a chapter, keyed by verse number ("16"), or null.
+     * Uses the saved copy if it's recent or complete; otherwise downloads it. Call off the main thread.
      */
-    public static String explanation(Context ctx, Bible.Verse v) {
+    public static JSONObject chapterExplanations(Context ctx, String usfm, int chapter) {
         if (!configured()) return null;
-        File f = new File(dir(ctx), v.book.usfm + "_" + v.chapter + ".json");
-        String key = String.valueOf(v.verse);
+        File f = new File(dir(ctx), usfm + "_" + chapter + ".json");
         try {
-            JSONObject chapter = f.exists() ? new JSONObject(readFile(f)) : null;
-            boolean stale = !f.exists() || System.currentTimeMillis() - f.lastModified() > REFRESH_MS;
-            if ((chapter == null || !chapter.has(key)) && stale) {
-                byte[] data = download("explanations/" + v.book.usfm + "/" + v.chapter + ".json", 6000, 12000);
-                synchronized (FILE_LOCK) {
-                    write(f, data);
+            JSONObject chapterJson = f.exists() ? new JSONObject(readFile(f)) : null;
+            boolean complete = chapterJson != null && chapterJson.length() >= Bible.chapterLength(ctx, usfm, chapter);
+            boolean fresh = f.exists() && System.currentTimeMillis() - f.lastModified() < REFRESH_MS;
+            if (!complete && !fresh) {
+                try {
+                    byte[] data = download("explanations/" + usfm + "/" + chapter + ".json", 6000, 12000);
+                    synchronized (FILE_LOCK) {
+                        write(f, data);
+                    }
+                    chapterJson = new JSONObject(new String(data, StandardCharsets.UTF_8));
+                } catch (IOException e) {
+                    if (chapterJson == null) return null;
                 }
-                chapter = new JSONObject(new String(data, StandardCharsets.UTF_8));
             }
-            if (chapter == null) return null;
-            JSONObject e = chapter.optJSONObject(key);
-            if (e == null) return null;
-            return "Context: " + e.optString("c") + "\n"
-                    + "Meaning: " + e.optString("m") + "\n"
-                    + "Impact today: " + e.optString("i") + "\n"
-                    + "Prayer: " + e.optString("p");
+            return chapterJson;
         } catch (Exception ex) {
-            Log.w(TAG, "No explanation for " + v.reference() + ": " + ex.getMessage());
+            Log.w(TAG, "No explanations for " + usfm + " " + chapter + ": " + ex.getMessage());
             return null;
         }
+    }
+
+    /** Four labelled lines (Context/Meaning/Impact today/Prayer) for one verse entry, or null. */
+    public static String format(JSONObject entry) {
+        if (entry == null) return null;
+        return "Context: " + entry.optString("c") + "\n"
+                + "Meaning: " + entry.optString("m") + "\n"
+                + "Impact today: " + entry.optString("i") + "\n"
+                + "Prayer: " + entry.optString("p");
+    }
+
+    /** The explanation for one verse, or null if it isn't written yet. Call off the main thread. */
+    public static String explanation(Context ctx, Bible.Verse v) {
+        JSONObject chapter = chapterExplanations(ctx, v.book.usfm, v.chapter);
+        return chapter == null ? null : format(chapter.optJSONObject(String.valueOf(v.verse)));
     }
 
     // ------------------------------------------------------------------ Files & HTTP
