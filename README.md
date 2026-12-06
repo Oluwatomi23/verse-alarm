@@ -1,6 +1,6 @@
 # Verse Alarm (Android)
 
-A Bible alarm clock and reading app in blue, white and champagne gold.
+A Bible alarm clock and reading app in royal purple, ivory and champagne gold.
 
 **🏠 Alarm page**
 - Set your wake-up time and the days it repeats.
@@ -102,8 +102,20 @@ You'll also need:
 ## Good to know
 
 - **Strict battery phones** (Tecno, Infinix, itel, Samsung, Xiaomi, Oppo): set Settings → Apps → Verse Alarm → Battery to **Unrestricted**.
-- **To change the voice:** go to Settings → search "Text-to-speech" → pick an engine and voice.
+- **To change the voice:** Settings → Voice → Voice app. Pick **✨ Verse Alarm voices** (free, built in) or any voice app installed on your phone.
 - **Without internet** the alarm still rings and reads the KJV.
 - **NIV, NASB, AMP, TPT and others** come from YouVersion. Add a `YVP_APP_KEY` secret (your App Key from platform.youversion.com) and rebuild. The app asks YouVersion which versions your key is licensed for and shows only those; if you later get NLT or MSG licensed, they appear automatically within a day. Without the key, the app offers KJV, WEB and ASV, which are public domain and work offline.
 
 Explanations are written by Google Gemini from the KJV text and may contain mistakes; always read Scripture in context.
+
+## Built-in voices
+
+Settings → Voice → Voice app → **✨ Verse Alarm voices** offers about 30 free, natural, offline voices (American and
+British, men and women), powered by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and
+[Piper](https://huggingface.co/rhasspy/piper-voices) voices. Each voice pack downloads once (about 20 MB). Only voices
+whose licences allow sharing are included; see Settings → About → Voice credits.
+
+## Licence
+
+Verse Alarm is free software under the **GNU General Public License v3** (see `LICENSE`), because the built-in voice
+engine includes eSpeak NG (GPL-3.0).

@@ -35,7 +35,7 @@ public final class Hymns {
         public final String id, title, file;
         public final int seconds;
 
-        Hymn(String id, String title, String file, int seconds) {
+        public Hymn(String id, String title, String file, int seconds) {
             this.id = id;
             this.title = title;
             this.file = file;
@@ -49,8 +49,17 @@ public final class Hymns {
         return d;
     }
 
-    /** Hymns listed in the saved hymns.json (no network). */
+    /** All hymns the morning devotion can choose from, depending on the "Play" setting (no network). */
     public static List<Hymn> list(Context ctx) {
+        int source = Prefs.hymnSource(ctx); // 0 = all, 1 = only mine, 2 = only the app's
+        List<Hymn> out = new ArrayList<>();
+        if (source != 1) out.addAll(appHymns(ctx));
+        if (source != 2) out.addAll(MyHymns.list(ctx));
+        return out;
+    }
+
+    /** Hymns from the app's GitHub hymns folder, as listed in the saved hymns.json. */
+    public static List<Hymn> appHymns(Context ctx) {
         List<Hymn> out = new ArrayList<>();
         File f = new File(dir(ctx), "hymns.json");
         if (!f.exists()) return out;
@@ -99,6 +108,7 @@ public final class Hymns {
     /** The saved recording for a hymn, or null if it hasn't been downloaded yet. */
     public static File file(Context ctx, Hymn h) {
         if (h == null) return null;
+        if (MyHymns.isMine(h)) return MyHymns.file(ctx, h);
         File f = new File(dir(ctx), h.id + ".mp3");
         return f.exists() && f.length() > 1000 ? f : null;
     }
@@ -106,7 +116,7 @@ public final class Hymns {
     /** Downloads the next hymn's recording if we don't have it. Call off the main thread. */
     public static void prefetchNext(Context ctx) {
         Hymn h = next(ctx);
-        if (h == null || file(ctx, h) != null) return;
+        if (h == null || MyHymns.isMine(h) || file(ctx, h) != null) return;
         try {
             byte[] data = Library.downloadRepo("hymns/" + h.file, 10000, 90000);
             write(new File(dir(ctx), h.id + ".mp3"), data);

@@ -318,11 +318,6 @@ class HomePage extends MainActivity.Page {
             warning(body, "Allow full-screen alerts so the verse shows on your lock screen.", () ->
                     openSettings(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, true));
         }
-        PowerManager pm = act.getSystemService(PowerManager.class);
-        if (!pm.isIgnoringBatteryOptimizations(act.getPackageName())) {
-            warning(body, "Battery saver may delay the alarm. Tap Fix, find Verse Alarm and choose \"Don't optimise\".", () ->
-                    openSettings(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, false));
-        }
     }
 
     private void warning(LinearLayout body, String message, Runnable fix) {

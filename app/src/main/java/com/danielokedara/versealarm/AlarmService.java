@@ -81,6 +81,8 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
     private int utteranceCounter = 0;
     private int generation = 0;
     private float pauseFactor = 1f;
+    private boolean triedDefaultEngine;
+    private BuiltInSpeaker builtin;
 
     private Reading.Today today;
     private ContentFetcher.VerseText keyText;
@@ -141,7 +143,7 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
 
         AlarmState.reset();
         AlarmState.listenOnly = listenOnly;
-        tts = new TextToSpeech(this, this);
+        startVoice();
         if (listenOnly) {
             chimeDone = true;
         } else {
@@ -232,6 +234,15 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
         handler.post(() -> {
             if (finished || tts == null) return;
             if (status != TextToSpeech.SUCCESS) {
+                if (!triedDefaultEngine) { // the chosen voice app failed: fall back to the phone's default voice
+                    triedDefaultEngine = true;
+                    try {
+                        tts.shutdown();
+                    } catch (Exception ignored) {
+                    }
+                    tts = new TextToSpeech(this, this);
+                    return;
+                }
                 ttsFailed = true;
                 Log.w("VerseAlarm", "Text-to-speech is not available");
                 begin();
@@ -287,19 +298,67 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
         }
     }
 
-    private boolean canSpeak() { return ttsReady && !ttsFailed && tts != null; }
+    /** Starts the chosen voice: a built-in Verse Alarm voice, another voice app, or the phone's default. */
+    private void startVoice() {
+        String engine = Prefs.engine(this);
+        BuiltInVoices.Voice builtInVoice = "builtin".equals(engine) ? BuiltInVoices.selected(this) : null;
+        if (builtInVoice != null) {
+            int style = Prefs.voiceStyle(this);
+            final float speed = Prefs.rate(this) / 100f * Devotion.rateFactor(style);
+            pauseFactor = Devotion.pauseFactor(style);
+            final BuiltInVoices.Voice v = builtInVoice;
+            new Thread(() -> {
+                BuiltInSpeaker sp = null;
+                try {
+                    sp = BuiltInSpeaker.create(getApplicationContext(), v, speed, true,
+                            id -> handler.post(() -> utteranceFinished(id)));
+                } catch (Throwable e) {
+                    Log.w("VerseAlarm", "Built-in voice failed; using the phone's voice", e);
+                }
+                final BuiltInSpeaker ready = sp;
+                handler.post(() -> {
+                    if (finished) {
+                        if (ready != null) new Thread(ready::shutdown).start();
+                        return;
+                    }
+                    if (ready != null) {
+                        builtin = ready;
+                        ttsReady = true;
+                        begin();
+                    } else {
+                        triedDefaultEngine = true;
+                        tts = new TextToSpeech(this, this);
+                    }
+                });
+            }, "voice-load").start();
+            return;
+        }
+        boolean custom = !engine.isEmpty() && !"builtin".equals(engine);
+        tts = custom ? new TextToSpeech(this, this, engine) : new TextToSpeech(this, this);
+        triedDefaultEngine = !custom;
+    }
+
+    private void stopSpeech() {
+        if (builtin != null) builtin.stop();
+        if (tts != null) tts.stop();
+    }
+
+    private boolean canSpeak() { return builtin != null || (ttsReady && !ttsFailed && tts != null); }
 
     private void speak(String text) {
         if (!canSpeak() || text == null || text.trim().isEmpty()) return;
         pendingUtterances++;
-        tts.speak(text.trim(), TextToSpeech.QUEUE_ADD, null, "g" + generation + "_u" + (utteranceCounter++));
+        String id = "g" + generation + "_u" + (utteranceCounter++);
+        if (builtin != null) builtin.speak(text.trim(), id);
+        else tts.speak(text.trim(), TextToSpeech.QUEUE_ADD, null, id);
     }
 
     private void pause(long ms) {
         if (!canSpeak()) return;
         pendingUtterances++;
-        tts.playSilentUtterance(Math.round(ms * pauseFactor), TextToSpeech.QUEUE_ADD,
-                "g" + generation + "_u" + (utteranceCounter++));
+        String id = "g" + generation + "_u" + (utteranceCounter++);
+        if (builtin != null) builtin.silence(Math.round(ms * pauseFactor), id);
+        else tts.playSilentUtterance(Math.round(ms * pauseFactor), TextToSpeech.QUEUE_ADD, id);
     }
 
     private void utteranceFinished(String id) {
@@ -454,7 +513,7 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
         releasePlayer();
         hymnFileToPlay = null;
         generation++;                    // forget anything still being said about the hymn
-        if (tts != null) tts.stop();
+        stopSpeech();
         final Hymns.Hymn played = hymn;
         if (played != null && Hymns.file(this, played) != null) {
             new Thread(() -> {
@@ -553,7 +612,7 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
         releasePlayer();
         hymnFileToPlay = null;
         generation++;
-        if (tts != null) tts.stop();
+        stopSpeech();
         pendingUtterances = 0;
         AlarmState.hymnTitle = null;
         AlarmState.ringing = true;
@@ -662,6 +721,11 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
             tts.stop();
             tts.shutdown();
             tts = null;
+        }
+        if (builtin != null) {
+            final BuiltInSpeaker b = builtin;
+            builtin = null;
+            new Thread(b::shutdown, "voice-close").start();
         }
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
 

@@ -230,6 +230,47 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ Shared helpers
 
+    private static final int REQ_PICK_AUDIO = 41;
+    private java.util.function.Consumer<java.util.List<android.net.Uri>> audioPicked;
+
+    /** Lets the user pick one or more audio files from the phone. */
+    void pickAudio(java.util.function.Consumer<java.util.List<android.net.Uri>> onPicked) {
+        audioPicked = onPicked;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("audio/*");
+        i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        try {
+            startActivityForResult(i, REQ_PICK_AUDIO);
+        } catch (Exception e) {
+            android.widget.Toast.makeText(this, "No file picker found on this phone.", android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_PICK_AUDIO || resultCode != RESULT_OK || data == null) return;
+        java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
+        if (data.getClipData() != null) {
+            for (int k = 0; k < data.getClipData().getItemCount(); k++) uris.add(data.getClipData().getItemAt(k).getUri());
+        } else if (data.getData() != null) {
+            uris.add(data.getData());
+        }
+        if (uris.isEmpty()) return;
+        if (audioPicked != null) {
+            audioPicked.accept(uris);
+        } else { // the app was restarted while the picker was open: add them directly
+            new Thread(() -> {
+                for (android.net.Uri u : uris) MyHymns.add(this, u);
+                main.post(() -> {
+                    if (current >= 0) pages[current].onShow();
+                });
+            }).start();
+        }
+        audioPicked = null;
+    }
+
     void testAlarm(boolean withChime) {
         Intent s = new Intent(this, AlarmService.class)
                 .setAction(withChime ? AlarmService.ACTION_START : AlarmService.ACTION_LISTEN);

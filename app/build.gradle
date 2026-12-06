@@ -23,6 +23,20 @@ android {
         buildConfigField 'String', 'LIBRARY_REPO', "\"${env('LIBRARY_REPO')}\""
         // Optional YouVersion app key, for NIV/NLT/MSG/ESV/NKJV/AMP. Empty = KJV and WEB only.
         buildConfigField 'String', 'YV_KEY', "\"${env('YVP_APP_KEY')}\""
+
+        // Built-in voice engine (sherpa-onnx) native libraries: phones with 64-bit and 32-bit ARM chips.
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true // compress the voice engine inside the APK so the download is smaller
+        }
+        resources {
+            excludes += ['META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/DEPENDENCIES', 'META-INF/versions/**']
+        }
     }
 
     buildFeatures {
@@ -57,4 +71,9 @@ android {
         checkReleaseBuilds false
     }
 
+}
+
+dependencies {
+    // Unpacks the downloaded voice packs (.tar.bz2)
+    implementation 'org.apache.commons:commons-compress:1.27.1'
 }
