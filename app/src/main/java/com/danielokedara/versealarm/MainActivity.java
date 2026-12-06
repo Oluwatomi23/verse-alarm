@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             Versions.refresh(this, false);
             Library.refresh(this, false);
+            Hymns.refresh(this, false);
             main.post(() -> {
                 if (current >= 0 && !isFinishing()) pages[current].onShow();
             });

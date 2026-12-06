@@ -21,6 +21,8 @@ import java.util.Date;
 
 /** Full-screen alarm page shown over the lock screen while today's reading is read aloud. */
 public class AlarmActivity extends Activity implements AlarmState.Listener {
+    private TextView hymnView;
+    private LinearLayout hymnRow;
     private TextView timeView, partView, passageView, refView, versionView, textView, noteView, explView, statusView;
     private Button stopBtn, snoozeBtn;
 
@@ -75,7 +77,23 @@ public class AlarmActivity extends Activity implements AlarmState.Listener {
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        // hymn now playing, with a Skip button
+        hymnRow = new LinearLayout(this);
+        hymnRow.setOrientation(LinearLayout.HORIZONTAL);
+        hymnRow.setGravity(Gravity.CENTER_VERTICAL);
+        hymnRow.setPadding(dp(14), dp(10), dp(8), dp(10));
+        GradientDrawable hb = Theme.rounded(Theme.alpha(Theme.GOLD, 0.18f), dp(16));
+        hb.setStroke(dp(1), Theme.GOLD);
+        hymnRow.setBackground(hb);
+        hymnView = Theme.text(this, "", 15, Color.WHITE, true);
+        hymnRow.addView(hymnView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button skip = Theme.button(this, "Skip ⏭", 1);
+        skip.setOnClickListener(v -> sendToService(AlarmService.ACTION_SKIP_HYMN));
+        hymnRow.addView(skip);
+        content.addView(hymnRow, Theme.matchWrap(this, 0));
+
         passageView = Theme.text(this, "", 14, Theme.GOLD_LIGHT, true);
+        passageView.setPadding(0, dp(10), 0, 0);
         content.addView(passageView);
         noteView = Theme.text(this, "", 13, Theme.NAVY, false);
         noteView.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -176,6 +194,8 @@ public class AlarmActivity extends Activity implements AlarmState.Listener {
         timeView.setText(DateFormat.getTimeFormat(this).format(new Date()));
         partView.setText(AlarmState.partName == null ? "VERSE OF THE DAY" : AlarmState.partName.toUpperCase());
         setOrHide(passageView, AlarmState.passage == null ? null : "📖  Today's reading: " + AlarmState.passage);
+        hymnRow.setVisibility(AlarmState.hymnTitle == null ? View.GONE : View.VISIBLE);
+        hymnView.setText(AlarmState.hymnTitle == null ? "" : "🎵  " + AlarmState.hymnTitle);
         refView.setText(AlarmState.reference == null ? "Good morning" : AlarmState.reference);
         versionView.setText(AlarmState.versionCode == null ? "" : Versions.name(AlarmState.versionCode)
                 + (AlarmState.passage != null ? "  ·  key verse" : ""));

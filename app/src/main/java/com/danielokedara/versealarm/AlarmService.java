@@ -25,21 +25,28 @@ import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Log;
 
+import java.io.File;
+import java.security.SecureRandom;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 
 /**
- * Rings the alarm: a soft chime, then today's reading read aloud (the key verse, or the whole passage),
- * the explanation and a prayer. Repeats the chime and key verse a few times, then stops on its own.
- * ACTION_LISTEN reads without the chime (the Listen button); ACTION_REPLAY reads it all again.
+ * The morning devotion:
+ *   chime → "Good morning, Name. Welcome to the morning devotion for today." → a hymn (random recording,
+ *   or the words read aloud) → today's reading and key verse → the explanation → "Now, let us pray",
+ *   an encouragement, a prayer and committing the day to God. Then the chime and key verse repeat a few
+ *   times until stopped.
+ * ACTION_LISTEN reads the reading without chime, greeting or hymn; ACTION_REPLAY reads it again.
  */
 public class AlarmService extends Service implements TextToSpeech.OnInitListener {
     public static final String ACTION_START = "com.danielokedara.versealarm.START";
     public static final String ACTION_LISTEN = "com.danielokedara.versealarm.LISTEN";
     public static final String ACTION_REPLAY = "com.danielokedara.versealarm.REPLAY";
+    public static final String ACTION_SKIP_HYMN = "com.danielokedara.versealarm.SKIP_HYMN";
     public static final String ACTION_STOP = "com.danielokedara.versealarm.STOP";
     public static final String ACTION_SNOOZE = "com.danielokedara.versealarm.SNOOZE";
 
@@ -48,28 +55,39 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
     private static final int NOTIF_RINGING = 1;
     private static final int NOTIF_SUMMARY = 2;
     private static final long ROUND_GAP_MS = 30_000;
-    private static final long AUTO_STOP_MS = 15 * 60_000;
+    private static final long AUTO_STOP_MS = 30 * 60_000;
+    private static final long TWO_MINUTES_MS = 120_000;
+    private static final long ONE_MINUTE_MS = 60_000;
+
+    // Stages of the devotion
+    private static final int S_WAITING = 0, S_GREETING = 1, S_HYMN = 2, S_READING = 3, S_ROUNDS = 4;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable autoStop = () -> finishAlarm(false);
+    private final Random random = new SecureRandom();
     private Runnable nextRound;
+    private Runnable hymnLimit;
     private MediaPlayer player;
     private TextToSpeech tts;
     private PowerManager.WakeLock wakeLock;
 
     private boolean started, finished, listenOnly;
-    private boolean ttsReady, ttsFailed, chimeDone, contentReady;
-    private boolean explanationDone, mainSpoken, explanationSpoken;
+    private boolean ttsReady, ttsFailed, chimeDone, contentReady, explanationDone;
+    private boolean readingQueued, closingQueued;
+    private int stage = S_WAITING;
     private int round = 0;
     private int maxRounds = 3;
     private int pendingUtterances = 0;
     private int utteranceCounter = 0;
     private int generation = 0;
+    private float pauseFactor = 1f;
 
     private Reading.Today today;
     private ContentFetcher.VerseText keyText;
-    private List<String> passageLines;    // full passage text, or null
+    private List<String> passageLines;
     private String explanation;
+    private Hymns.Hymn hymn;
+    private File hymnFileToPlay;   // set while the hymn's introduction is being spoken
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -90,6 +108,14 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
             finishAlarm(true);
             return START_NOT_STICKY;
         }
+        if (ACTION_SKIP_HYMN.equals(action)) {
+            if (started && !finished && stage == S_HYMN) afterHymn();
+            else if (!started) {
+                safeStartForeground(buildRinging("Verse Alarm", null));
+                stopSelf();
+            }
+            return START_NOT_STICKY;
+        }
         if (ACTION_REPLAY.equals(action) && started && !finished) {
             safeStartForeground(buildRinging("Today's reading", AlarmState.reference));
             replay();
@@ -107,7 +133,7 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
         maxRounds = listenOnly ? 1 : Prefs.rounds(this);
 
         createChannels(this);
-        safeStartForeground(buildRinging(listenOnly ? "Today's reading" : "Good morning", "Preparing today's reading…"));
+        safeStartForeground(buildRinging(listenOnly ? "Today's reading" : "Good morning", "Preparing today's devotion…"));
 
         PowerManager pm = getSystemService(PowerManager.class);
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "VerseAlarm:ringing");
@@ -123,7 +149,7 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
             if (Prefs.vibrate(this)) vibrateOnce();
             playChime(Prefs.gentle(this) ? 0.35f : 1f, () -> {
                 chimeDone = true;
-                maybeSpeakMain();
+                begin();
             });
         }
         new Thread(this::loadContent, "verse-loader").start();
@@ -143,21 +169,22 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
             List<String> lines = null;
             if (t.isPassage() && Prefs.fullPassage(this)) {
                 lines = new ArrayList<>();
-                String v = kt.version;
+                String v = Bible.isBundled(kt.version) ? kt.version : "KJV";
                 for (int c : t.chapters) {
                     int first = Bible.chapterFirstVerse(this, c);
                     int count = Bible.chapterVerseCounts(this)[c];
                     lines.add("§" + Bible.spokenBookName(Bible.bookOfChapter(this, c).name) + ", chapter "
                             + Bible.chapterNumber(this, c) + ".");
-                    lines.addAll(Bible.isBundled(v) ? Bible.lines(this, v, first, first + count - 1)
-                            : Bible.lines(this, "KJV", first, first + count - 1));
+                    lines.addAll(Bible.lines(this, v, first, first + count - 1));
                 }
             }
+            Hymns.Hymn h = (!listenOnly && Prefs.hymnMode(this) != 2) ? Hymns.next(this) : null;
             final List<String> passage = lines;
             handler.post(() -> {
                 today = t;
                 keyText = kt;
                 passageLines = passage;
+                hymn = h;
                 contentReady = true;
                 AlarmState.reference = t.key.reference();
                 AlarmState.verseIndex = t.key.index;
@@ -169,7 +196,7 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
                 AlarmState.status = Prefs.explain(this) ? "Preparing the explanation…" : null;
                 AlarmState.changed();
                 updateRinging(t.key.reference(), kt.text);
-                maybeSpeakMain();
+                begin();
             });
             String ex = Prefs.explain(this) ? Library.explanation(this, t.key) : null;
             handler.post(() -> {
@@ -177,22 +204,17 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
                 explanationDone = true;
                 AlarmState.explanation = ex;
                 AlarmState.status = (Prefs.explain(this) && ex == null)
-                        ? "The explanation for this verse isn't ready yet. Explanations are still being written "
-                        + "for some parts of the Bible, or there's no internet right now."
+                        ? "The explanation for this verse isn't ready yet, or there's no internet right now."
                         : null;
                 AlarmState.changed();
-                maybeSpeakExplanation();
+                maybeQueueClosing();
             });
         } catch (Exception e) {
             Log.e("VerseAlarm", "Loading content failed", e);
             handler.post(() -> {
-                explanationDone = true;
-                explanationSpoken = true;
-                mainSpoken = true;
-                round = maxRounds;
                 AlarmState.status = "Something went wrong loading today's reading.";
                 AlarmState.changed();
-                onSpeechFinished();
+                finishAlarm(false);
             });
         }
     }
@@ -203,7 +225,7 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
         return a + "\n" + b;
     }
 
-    // ------------------------------------------------------------------ Speech
+    // ------------------------------------------------------------------ Speech setup
 
     @Override
     public void onInit(int status) {
@@ -212,7 +234,7 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
             if (status != TextToSpeech.SUCCESS) {
                 ttsFailed = true;
                 Log.w("VerseAlarm", "Text-to-speech is not available");
-                maybeSpeakMain();
+                begin();
                 return;
             }
             String voiceName = Prefs.voice(this);
@@ -221,7 +243,9 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
                 if (!voiceName.isEmpty() && tts.getVoices() != null) {
                     for (Voice v : tts.getVoices()) {
                         if (v.getName().equals(voiceName)) {
-                            voiceSet = tts.setVoice(v) == TextToSpeech.SUCCESS;
+                            if (!v.isNetworkConnectionRequired() || online()) {
+                                voiceSet = tts.setVoice(v) == TextToSpeech.SUCCESS;
+                            }
                             break;
                         }
                     }
@@ -238,41 +262,223 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
                     .setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build());
-            tts.setSpeechRate(Prefs.rate(this) / 100f);
+            int style = Prefs.voiceStyle(this);
+            tts.setSpeechRate(Prefs.rate(this) / 100f * Devotion.rateFactor(style));
+            tts.setPitch(Devotion.pitch(style));
+            pauseFactor = Devotion.pauseFactor(style);
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) {}
                 @Override public void onDone(String id) { handler.post(() -> utteranceFinished(id)); }
                 @Override public void onError(String id) { handler.post(() -> utteranceFinished(id)); }
             });
             ttsReady = true;
-            maybeSpeakMain();
+            begin();
         });
     }
 
-    private void maybeSpeakMain() {
-        if (finished || mainSpoken || !chimeDone || !contentReady) return;
-        if (ttsFailed) {
-            mainSpoken = true;
-            round = 1;
-            onSpeechFinished();
+    /** True if the phone has a working internet connection (for voices that need it). */
+    private boolean online() {
+        try {
+            android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            return nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean canSpeak() { return ttsReady && !ttsFailed && tts != null; }
+
+    private void speak(String text) {
+        if (!canSpeak() || text == null || text.trim().isEmpty()) return;
+        pendingUtterances++;
+        tts.speak(text.trim(), TextToSpeech.QUEUE_ADD, null, "g" + generation + "_u" + (utteranceCounter++));
+    }
+
+    private void pause(long ms) {
+        if (!canSpeak()) return;
+        pendingUtterances++;
+        tts.playSilentUtterance(Math.round(ms * pauseFactor), TextToSpeech.QUEUE_ADD,
+                "g" + generation + "_u" + (utteranceCounter++));
+    }
+
+    private void utteranceFinished(String id) {
+        if (finished || id == null || !id.startsWith("g" + generation + "_")) return;
+        pendingUtterances = Math.max(0, pendingUtterances - 1);
+        if (pendingUtterances == 0) onQueueEmpty();
+    }
+
+    /** If nothing was queued (e.g. no voice available), move on as if it had been spoken. */
+    private boolean idlePosted;
+
+    private void advanceIfIdle() {
+        if (pendingUtterances == 0 && !idlePosted) {
+            idlePosted = true;
+            final int gen = generation;
+            handler.post(() -> {
+                idlePosted = false;
+                if (gen == generation && pendingUtterances == 0) onQueueEmpty();
+            });
+        }
+    }
+
+    /** Everything queued has been spoken: move to the next stage. */
+    private void onQueueEmpty() {
+        if (finished) return;
+        switch (stage) {
+            case S_GREETING:
+                startHymn();
+                break;
+            case S_HYMN:
+                if (hymnFileToPlay != null) { // introduction spoken: now play the recording
+                    File f = hymnFileToPlay;
+                    hymnFileToPlay = null;
+                    playHymnFile(f);
+                } else if (player == null) {
+                    afterHymn(); // the spoken hymn words have finished
+                }
+                break;
+            case S_READING:
+                if (closingQueued) {
+                    stage = S_ROUNDS;
+                    round = 1;
+                    scheduleNextRound();
+                }
+                break;
+            case S_ROUNDS:
+                scheduleNextRound();
+                break;
+            default:
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------------ The devotion
+
+    /** Starts once the chime has played, the reading is loaded and the voice is ready. */
+    private void begin() {
+        if (finished || stage != S_WAITING || !chimeDone || !contentReady || (!ttsReady && !ttsFailed)) return;
+        if (listenOnly) {
+            speakReading();
             return;
         }
-        if (!ttsReady) return;
-        mainSpoken = true;
-        round = 1;
-        String name = Prefs.name(this);
-        String hello = listenOnly ? "" : "Good morning" + (name.isEmpty() ? "." : ", " + name + ".");
-        if (!listenOnly && today.note != null) {
-            speak(hello + " " + today.note);
-            hello = "";
-            pause(500);
+        stage = S_GREETING;
+        speak(Devotion.greeting(Prefs.name(this)));
+        pause(700);
+        if (today.note != null) {
+            speak(today.note);
+            pause(600);
         }
+        advanceIfIdle();
+    }
+
+    private void startHymn() {
+        stage = S_HYMN;
+        if (Prefs.hymnMode(this) == 2) {
+            afterHymn();
+            return;
+        }
+        File f = Hymns.file(this, hymn);
+        if (f != null) {
+            hymnFileToPlay = f;
+            speak(Devotion.pick(Devotion.HYMN_INTROS, random) + " " + hymn.title + ".");
+            pause(400);
+            advanceIfIdle();
+        } else {
+            String[] h = Hymns.randomBuiltIn(random);
+            AlarmState.hymnTitle = h[0];
+            AlarmState.changed();
+            speak(Devotion.pick(Devotion.HYMN_INTROS, random) + " Let us sing, " + h[0] + ".");
+            pause(800);
+            for (String line : h[1].split("(?<=[;!?.])\\s+")) {
+                speak(line);
+                pause(350);
+            }
+            pause(800);
+            advanceIfIdle();
+        }
+    }
+
+    private void playHymnFile(File file) {
+        if (finished || stage != S_HYMN) return;
+        AlarmState.hymnTitle = hymn.title;
+        AlarmState.changed();
+        updateRinging("🎵 " + hymn.title, "Morning hymn");
+        releasePlayer();
+        try {
+            player = new MediaPlayer();
+            player.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build());
+            player.setDataSource(file.getAbsolutePath());
+            player.setOnCompletionListener(mp -> handler.post(this::afterHymn));
+            player.setOnErrorListener((mp, what, extra) -> {
+                handler.post(this::afterHymn);
+                return true;
+            });
+            player.prepare();
+            player.start();
+            int mode = Prefs.hymnMode(this);
+            if (mode == 1 || mode == 3) {
+                hymnLimit = this::fadeOutHymn;
+                handler.postDelayed(hymnLimit, mode == 1 ? TWO_MINUTES_MS : ONE_MINUTE_MS);
+            }
+        } catch (Exception e) {
+            Log.w("VerseAlarm", "Hymn failed", e);
+            afterHymn();
+        }
+    }
+
+    private void fadeOutHymn() {
+        final int[] step = {10};
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (finished || stage != S_HYMN || player == null) return;
+                step[0]--;
+                float v = Math.max(0f, step[0] / 10f);
+                try {
+                    player.setVolume(v, v);
+                } catch (Exception ignored) {
+                }
+                if (step[0] <= 0) afterHymn();
+                else handler.postDelayed(this, 400);
+            }
+        });
+    }
+
+    private void afterHymn() {
+        if (finished || stage != S_HYMN) return;
+        if (hymnLimit != null) handler.removeCallbacks(hymnLimit);
+        releasePlayer();
+        hymnFileToPlay = null;
+        generation++;                    // forget anything still being said about the hymn
+        if (tts != null) tts.stop();
+        final Hymns.Hymn played = hymn;
+        if (played != null && Hymns.file(this, played) != null) {
+            new Thread(() -> {
+                Hymns.markPlayed(getApplicationContext(), played);
+                Hymns.prefetchNext(getApplicationContext());
+            }).start();
+        }
+        AlarmState.hymnTitle = null;
+        AlarmState.changed();
+        if (today != null && keyText != null) updateRinging(today.key.reference(), keyText.text);
+        pendingUtterances = 0;
+        pause(500);
+        speakReading();
+    }
+
+    private void speakReading() {
+        stage = S_READING;
+        readingQueued = true;
         if (keyText.note != null) {
             speak("I couldn't load the " + Versions.name(Prefs.version(this)) + ", so here is the King James Version.");
         }
         String version = Versions.name(keyText.version);
         if (today.isPassage()) {
-            speak(hello + " Today's reading is " + Reading.spokenPassage(this, today.chapters) + ".");
+            speak("Today's reading is " + Reading.spokenPassage(this, today.chapters) + ".");
             pause(600);
             if (passageLines != null) {
                 for (String line : passageLines) {
@@ -290,78 +496,83 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
                 speak("Here is today's key verse, from " + today.key.spokenReference() + ", in the " + version + ".");
             }
         } else {
-            speak(hello + " Today's verse is " + today.key.spokenReference() + ", from the " + version + ".");
+            speak("Today's verse is " + today.key.spokenReference() + ", from the " + version + ".");
         }
         pause(700);
         speak(keyText.text);
         pause(1200);
-        if (explanationDone) maybeSpeakExplanation();
+        maybeQueueClosing();
+        advanceIfIdle();
     }
 
-    private void maybeSpeakExplanation() {
-        if (finished || !mainSpoken || explanationSpoken || !explanationDone) return;
-        explanationSpoken = true;
-        if (explanation == null || !ttsReady) {
-            if (pendingUtterances == 0) onSpeechFinished();
-            return;
+    /** The explanation (if ready) and the prayer section, queued after the reading. */
+    private void maybeQueueClosing() {
+        if (finished || !readingQueued || closingQueued || !explanationDone) return;
+        closingQueued = true;
+        String prayerLine = null;
+        if (explanation != null) {
+            speak("Here is what this word means for you today.");
+            pause(600);
+            for (String line : explanation.split("\n")) {
+                String s = line.trim();
+                if (s.isEmpty()) continue;
+                if (s.startsWith("Prayer:")) {
+                    prayerLine = s.substring("Prayer:".length()).trim();
+                    continue;
+                }
+                s = s.replaceFirst("^Impact today:", "Impact for today.")
+                        .replaceFirst("^Context:", "Context.")
+                        .replaceFirst("^Meaning:", "Meaning.");
+                speak(s);
+                pause(700);
+            }
         }
-        speak("Here is what this word means for you today.");
-        pause(600);
-        for (String line : explanation.split("\n")) {
-            String s = line.trim();
-            if (s.isEmpty()) continue;
-            s = s.replaceFirst("^Impact today:", "Impact for today.")
-                    .replaceFirst("^Context:", "Context.")
-                    .replaceFirst("^Meaning:", "Meaning.")
-                    .replaceFirst("^Prayer:", "Let's pray.");
-            speak(s);
+        if (Prefs.prayer(this)) {
+            pause(500);
+            speak("Now, let us pray.");
+            pause(600);
+            speak(Devotion.pick(Devotion.PRAYER_ENCOURAGEMENTS, random));
+            pause(1500);
+            speak(prayerLine != null && !prayerLine.isEmpty() ? prayerLine : Devotion.pick(Devotion.GENERIC_PRAYERS, random));
+            pause(500);
+            speak(Devotion.pick(Devotion.CLOSINGS, random));
             pause(700);
         }
-        speak("Amen. Have a blessed day.");
+        String name = Prefs.name(this);
+        speak("Have a blessed day" + (name.isEmpty() ? "." : ", " + name + "."));
+        if (pendingUtterances == 0) advanceIfIdle();
     }
 
-    /** Reads everything again from the start, without the chime. */
+    /** Reads the reading again from the start, without chime, greeting or hymn. */
     private void replay() {
+        chimeDone = true; // stopping the chime below means its finish callback won't run
         handler.removeCallbacks(autoStop);
         if (nextRound != null) handler.removeCallbacks(nextRound);
+        if (hymnLimit != null) handler.removeCallbacks(hymnLimit);
         handler.postDelayed(autoStop, AUTO_STOP_MS);
         releasePlayer();
+        hymnFileToPlay = null;
+        generation++;
         if (tts != null) tts.stop();
         pendingUtterances = 0;
-        chimeDone = true;
-        mainSpoken = false;
-        explanationSpoken = false;
-        round = 0;
-        listenOnly = true; // skip the greeting on replay
-        generation++;      // ignore "finished" callbacks from the speech we just stopped
-        maxRounds = Math.max(maxRounds, 1);
+        AlarmState.hymnTitle = null;
         AlarmState.ringing = true;
         AlarmState.changed();
-        maybeSpeakMain();
+        if (stage == S_WAITING || !contentReady || (!ttsReady && !ttsFailed)) {
+            listenOnly = true;     // begin() will read it (without greeting or hymn) once ready
+            stage = S_WAITING;
+            begin();
+            return;
+        }
+        stage = S_READING;
+        readingQueued = false;
+        closingQueued = false;
+        maxRounds = Math.max(maxRounds, 1);
+        speakReading();
     }
 
-    private void speak(String text) {
-        if (tts == null || text == null || text.trim().isEmpty()) return;
-        pendingUtterances++;
-        tts.speak(text.trim(), TextToSpeech.QUEUE_ADD, null, "g" + generation + "_u" + (utteranceCounter++));
-    }
-
-    private void pause(long ms) {
-        if (tts == null) return;
-        pendingUtterances++;
-        tts.playSilentUtterance(ms, TextToSpeech.QUEUE_ADD, "g" + generation + "_u" + (utteranceCounter++));
-    }
-
-    private void utteranceFinished(String id) {
-        if (finished || id == null || !id.startsWith("g" + generation + "_")) return;
-        pendingUtterances = Math.max(0, pendingUtterances - 1);
-        if (pendingUtterances == 0) onSpeechFinished();
-    }
-
-    /** Called when everything queued so far has been read. */
-    private void onSpeechFinished() {
+    private void scheduleNextRound() {
         if (finished) return;
-        if (round == 1 && Prefs.explain(this) && !explanationSpoken) return; // still waiting for the explanation
         if (round >= maxRounds) {
             finishAlarm(false);
             return;
@@ -371,13 +582,10 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
             round++;
             playChime(1f, () -> {
                 if (finished) return;
-                if (ttsReady && keyText != null) {
-                    speak("Today's verse: " + today.key.spokenReference() + ".");
-                    pause(500);
-                    speak(keyText.text);
-                } else {
-                    onSpeechFinished();
-                }
+                speak("Today's verse: " + today.key.spokenReference() + ".");
+                pause(500);
+                speak(keyText.text);
+                advanceIfIdle();
             });
         };
         handler.postDelayed(nextRound, ROUND_GAP_MS);
@@ -458,6 +666,7 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
 
         AlarmState.ringing = false;
+        AlarmState.hymnTitle = null;
         AlarmState.changed();
         stopForeground(STOP_FOREGROUND_REMOVE);
 
@@ -465,13 +674,16 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
         if (snoozed) {
             String at = DateFormat.getTimeInstance(DateFormat.SHORT)
                     .format(new Date(System.currentTimeMillis() + Prefs.snoozeMinutes(this) * 60_000L));
-            nm.notify(NOTIF_SUMMARY, infoNotification("Snoozed until " + at, "Your reading will play again then."));
+            nm.notify(NOTIF_SUMMARY, infoNotification("Snoozed until " + at, "Your devotion will play again then."));
         } else if (today != null && keyText != null && !listenOnly) {
             String title = today.isPassage()
                     ? "📖 Today: " + Reading.passageTitle(this, today.chapters)
                     : "📖 " + today.key.reference();
             nm.notify(NOTIF_SUMMARY, infoNotification(title, "“" + keyText.text + "” — " + today.key.reference()));
         }
+        // get tomorrow's hymn ready
+        final Context app = getApplicationContext();
+        new Thread(() -> Hymns.refresh(app, false)).start();
         stopSelf();
     }
 
@@ -486,7 +698,7 @@ public class AlarmService extends Service implements TextToSpeech.OnInitListener
     public static void createChannels(Context ctx) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         NotificationChannel alarm = new NotificationChannel(CHANNEL_ALARM, "Alarm ringing", NotificationManager.IMPORTANCE_HIGH);
-        alarm.setDescription("Shows while the verse alarm is ringing");
+        alarm.setDescription("Shows while the morning devotion is playing");
         alarm.setSound(null, null);
         alarm.enableVibration(false);
         alarm.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);

@@ -126,10 +126,32 @@ class SettingsPage extends MainActivity.Page {
         alarm.addView(choices(new String[]{"Once", "Twice", "3 times"}, Prefs.rounds(act) - 1,
                 i -> Prefs.get(act).edit().putInt(Prefs.ROUNDS, i + 1).apply()));
 
+        // Morning devotion
+        LinearLayout devo = section("🎵  MORNING DEVOTION");
+        devo.addView(hint("Good morning → welcome → hymn → today's reading → explanation → prayer."));
+        devo.addView(caption("Hymn"));
+        final int[] hymnModes = {0, 1, 3, 2}; // stored values: 0 full, 1 two minutes, 3 one minute, 2 none
+        int hymnSel = 0;
+        for (int i = 0; i < hymnModes.length; i++) if (hymnModes[i] == Prefs.hymnMode(act)) hymnSel = i;
+        devo.addView(choices(new String[]{"Full", "2 min", "1 min", "No hymn"}, hymnSel,
+                i -> Prefs.get(act).edit().putInt(Prefs.HYMN_MODE, hymnModes[i]).apply()));
+        int hymnCount = Hymns.list(act).size();
+        devo.addView(hint(hymnCount == 0
+                ? "No hymn recordings yet, so the hymn words are read aloud. Recordings added to the app's hymns folder on GitHub appear here automatically."
+                : hymnCount + " hymn recordings. A different one plays each morning, with no repeats until all have played."));
+        devo.addView(toggle("Prayer time", "\"Now, let us pray\", an encouragement, a prayer and committing the day to God",
+                Prefs.PRAYER, Prefs.prayer(act)));
+
         // Voice
         LinearLayout voice = section("🗣️  VOICE");
+        voice.addView(caption("Voice style"));
+        voice.addView(choices(Devotion.STYLE_NAMES, Prefs.voiceStyle(act), i -> {
+            Prefs.get(act).edit().putInt(Prefs.VOICE_STYLE, i).apply();
+            speakSample();
+        }));
+        voice.addView(hint("Deep & strong sounds best with a male voice; pick one below."));
         voice.addView(caption("Bible version read at the alarm"));
-        List<String> codes = Versions.available(act);
+        List<String> codes = Versions.forVoice(act);
         List<String> labels = new ArrayList<>();
         for (String c : codes) labels.add(c + " – " + Versions.name(c));
         Spinner versions = spinner(labels, Math.max(0, codes.indexOf(Prefs.version(act))),
@@ -333,7 +355,9 @@ class SettingsPage extends MainActivity.Page {
 
     private void speakSample() {
         if (tts == null) return;
-        tts.setSpeechRate(Prefs.rate(act) / 100f);
+        int style = Prefs.voiceStyle(act);
+        tts.setSpeechRate(Prefs.rate(act) / 100f * Devotion.rateFactor(style));
+        tts.setPitch(Devotion.pitch(style));
         String name = Prefs.voice(act);
         try {
             if (!name.isEmpty() && tts.getVoices() != null) {
@@ -343,7 +367,7 @@ class SettingsPage extends MainActivity.Page {
             }
         } catch (Exception ignored) {
         }
-        tts.speak("The Lord is my shepherd; I shall not want.", TextToSpeech.QUEUE_FLUSH, null, "sample");
+        tts.speak("Good morning. Welcome to the morning devotion for today. The Lord is my shepherd; I shall not want.", TextToSpeech.QUEUE_FLUSH, null, "sample");
     }
 
     // ------------------------------------------------------------------ Helpers

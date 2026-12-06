@@ -20,6 +20,8 @@ public final class AlarmState {
     public static volatile String note;
     public static volatile String partName;
     public static volatile String passage;
+    /** Title of the hymn playing now, or null. */
+    public static volatile String hymnTitle;
     public static volatile int verseIndex = -1;
     public static volatile String explanation;
     public static volatile String status;
@@ -35,6 +37,7 @@ public final class AlarmState {
         note = null;
         partName = null;
         passage = null;
+        hymnTitle = null;
         verseIndex = -1;
         explanation = null;
         status = "Preparing today's verse…";

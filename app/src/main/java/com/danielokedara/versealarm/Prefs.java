@@ -33,6 +33,9 @@ public final class Prefs {
     public static final String READER_CHAPTER = "reader_chapter";
     public static final String SAVED = "saved_verses";
     public static final String SNOOZE_UNTIL = "snooze_until";
+    public static final String HYMN_MODE = "hymn_mode";        // 0 = full, 1 = first 2 minutes, 3 = first minute, 2 = no hymn
+    public static final String PRAYER = "prayer";              // include the prayer section
+    public static final String VOICE_STYLE = "voice_style";    // index into Devotion.STYLE_NAMES
 
     public static SharedPreferences get(Context ctx) {
         return ctx.getApplicationContext().getSharedPreferences("verse_alarm", Context.MODE_PRIVATE);
@@ -61,6 +64,9 @@ public final class Prefs {
     public static int paceYears(Context c) { return Math.max(1, Math.min(3, get(c).getInt(PACE_YEARS, 2))); }
     public static String name(Context c) { return get(c).getString(NAME, "").trim(); }
     public static int textSize(Context c) { return get(c).getInt(TEXT_SIZE, 18); }
+    public static int hymnMode(Context c) { return get(c).getInt(HYMN_MODE, 0); }
+    public static boolean prayer(Context c) { return get(c).getBoolean(PRAYER, true); }
+    public static int voiceStyle(Context c) { return get(c).getInt(VOICE_STYLE, 0); }
     public static boolean readerExplain(Context c) { return get(c).getBoolean(READER_EXPLAIN, false); }
 
     /** Versions shown side by side in the Bible reader (at least one). */

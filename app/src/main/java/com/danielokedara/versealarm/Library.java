@@ -215,10 +215,16 @@ public final class Library {
 
     /** Tries raw.githubusercontent.com first (fresh), then the jsDelivr CDN. */
     private static byte[] download(String path, int connectMs, int readMs) throws IOException {
+        return downloadRepo("library/" + path, connectMs, readMs);
+    }
+
+    /** Downloads any file from the app's GitHub repository, e.g. "hymns/hymns.json". */
+    static byte[] downloadRepo(String repoPath, int connectMs, int readMs) throws IOException {
         String repo = BuildConfig.LIBRARY_REPO;
+        String encoded = repoPath.replace(" ", "%20");
         String[] urls = {
-                "https://raw.githubusercontent.com/" + repo + "/main/library/" + path,
-                "https://cdn.jsdelivr.net/gh/" + repo + "@main/library/" + path,
+                "https://raw.githubusercontent.com/" + repo + "/main/" + encoded,
+                "https://cdn.jsdelivr.net/gh/" + repo + "@main/" + encoded,
         };
         IOException last = null;
         for (String u : urls) {
