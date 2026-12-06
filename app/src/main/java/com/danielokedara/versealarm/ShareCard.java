@@ -59,7 +59,7 @@ public final class ShareCard {
         Canvas c = new Canvas(bmp);
 
         Paint bg = new Paint();
-        bg.setShader(new LinearGradient(0, 0, W, H, new int[]{Theme.NAVY, Theme.BLUE, 0xFF3C78D8},
+        bg.setShader(new LinearGradient(0, 0, W, H, new int[]{Theme.NAVY, Theme.BLUE, Theme.BLUE_BRIGHT},
                 new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, bg);
 

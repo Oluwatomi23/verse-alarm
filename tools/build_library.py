@@ -20,6 +20,7 @@ Usage: python tools/build_library.py [--limit-chapters N]
 """
 import argparse
 import json
+import subprocess
 import os
 import random
 import re
@@ -250,6 +251,24 @@ def rebuild_indexes(books, theme_ids):
     return status
 
 
+def checkpoint(books, theme_ids):
+    """Saves progress to the repository part-way through a run, so nothing is lost if the run stops."""
+    status = rebuild_indexes(books, theme_ids)
+    if os.environ.get("GIT_CHECKPOINT") != "1":
+        return
+    try:
+        subprocess.run(["git", "add", "library"], cwd=ROOT, check=True)
+        if subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=ROOT).returncode == 0:
+            return
+        msg = f"Library: {status['verses_done']:,} of {status['verses_total']:,} verses"
+        subprocess.run(["git", "commit", "-q", "-m", msg], cwd=ROOT, check=True)
+        subprocess.run(["git", "pull", "-q", "--rebase"], cwd=ROOT, check=True)
+        subprocess.run(["git", "push", "-q"], cwd=ROOT, check=True)
+        print("  saved progress:", msg)
+    except Exception as e:
+        print("  [warn] could not save progress yet:", e)
+
+
 def clean(s):
     s = re.sub(r"[*#_`]", "", str(s or "")).strip()
     return re.sub(r"\s+", " ", s)
@@ -269,6 +288,7 @@ def main():
     schema = schema_for(theme_ids)
     gem = Gemini(key)
     done_now = 0
+    last_save = time.time()
 
     try:
         for b, ch in order:
@@ -313,6 +333,9 @@ def main():
                 path.write_text(json.dumps(ordered, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             if len(data) >= n:
                 done_now += 1
+            if time.time() - last_save > 10 * 60:  # save every 10 minutes
+                checkpoint(books, theme_ids)
+                last_save = time.time()
     except QuotaExhausted as e:
         print(f"Stopping: {e}. The next scheduled run will carry on.")
     finally:

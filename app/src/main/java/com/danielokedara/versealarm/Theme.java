@@ -24,27 +24,29 @@ import android.widget.TextView;
 public final class Theme {
     private Theme() {}
 
-    public static final int NAVY = 0xFF0A1F44;
-    public static final int BLUE = 0xFF1C4E9C;
-    public static final int BLUE_BRIGHT = 0xFF2F6BD1;
-    public static final int SKY = 0xFFE9F0FB;
+    // Royal purple, champagne gold and warm ivory. (Names kept from the first design:
+    // NAVY = deepest purple, BLUE = main purple, SKY = soft lavender.)
+    public static final int NAVY = 0xFF3E2468;
+    public static final int BLUE = 0xFF5B3A8E;
+    public static final int BLUE_BRIGHT = 0xFF7D5BB5;
+    public static final int SKY = 0xFFF2ECF9;
     public static final int WHITE = 0xFFFFFFFF;
-    public static final int BG = 0xFFF6F8FC;
-    public static final int GOLD = 0xFFD4B26A;        // champagne gold
-    public static final int GOLD_LIGHT = 0xFFF3E7C9;
-    public static final int GOLD_DARK = 0xFF9C7C3A;
-    public static final int TEXT = 0xFF14213D;
-    public static final int MUTED = 0xFF6B7A99;
-    public static final int LINE = 0xFFE3E8F2;
+    public static final int BG = 0xFFFBF8F2;
+    public static final int GOLD = 0xFFC9A45C;        // champagne gold
+    public static final int GOLD_LIGHT = 0xFFF5ECD6;
+    public static final int GOLD_DARK = 0xFF95702D;
+    public static final int TEXT = 0xFF2B1E3F;
+    public static final int MUTED = 0xFF7A6F8C;
+    public static final int LINE = 0xFFEBE4F1;
 
     /** Card gradients for the reading-part picker. */
     public static final int[][] CARD_GRADIENTS = {
-            {0xFF0A1F44, 0xFF1C4E9C},
-            {0xFF13306B, 0xFF3C78D8},
-            {0xFF1C4E9C, 0xFF5B8FE0},
-            {0xFF0E2A5C, 0xFF2B5FB8},
-            {0xFF173A7A, 0xFF4A7FD4},
-            {0xFF0B2350, 0xFF2D63C0},
+            {0xFF4A2C7A, 0xFF7D5BB5},
+            {0xFF5B3A8E, 0xFF9877C9},
+            {0xFF3E2468, 0xFF6E4BA8},
+            {0xFF6A4399, 0xFFA48AD0},
+            {0xFF52337F, 0xFF8466BD},
+            {0xFF45296F, 0xFF7553AE},
     };
 
     public static int dp(Context c, float v) {

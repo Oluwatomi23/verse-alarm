@@ -99,6 +99,20 @@ class BiblePage extends MainActivity.Page {
         versionRow.setPadding(0, dp(10), 0, 0);
         hs.addView(versionRow);
         header.addView(hs);
+
+        // Show / hide explanations
+        explainChip = Theme.text(act, "", 15, Theme.NAVY, true);
+        explainChip.setGravity(Gravity.CENTER);
+        explainChip.setPadding(dp(16), dp(10), dp(16), dp(10));
+        explainChip.setOnClickListener(x -> {
+            boolean show = !Prefs.readerExplain(act);
+            Prefs.get(act).edit().putBoolean(Prefs.READER_EXPLAIN, show).apply();
+            buildChips();
+            load();
+        });
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ep.topMargin = dp(10);
+        header.addView(explainChip, ep);
         root.addView(header);
 
         scroll = new ScrollView(act);
@@ -164,13 +178,13 @@ class BiblePage extends MainActivity.Page {
             });
             versionRow.addView(chip);
         }
-        explainChip = chipOnDark("💡 Explanations", Prefs.readerExplain(act));
-        explainChip.setOnClickListener(x -> {
-            Prefs.get(act).edit().putBoolean(Prefs.READER_EXPLAIN, !Prefs.readerExplain(act)).apply();
-            buildChips();
-            load();
-        });
-        versionRow.addView(explainChip);
+        boolean show = Prefs.readerExplain(act);
+        String pct = Library.complete(act) ? "" : "  ·  " + Library.percentDone(act) + "% ready";
+        explainChip.setText(show ? "🙈  Hide explanations" : "💡  Show explanations" + pct);
+        explainChip.setTextColor(show ? Theme.WHITE : Theme.NAVY);
+        GradientDrawable eb = Theme.rounded(show ? Theme.alpha(Theme.WHITE, 0.12f) : Theme.GOLD, dp(22));
+        eb.setStroke(dp(1.2f), Theme.GOLD);
+        explainChip.setBackground(Theme.ripple(eb, 0x33FFFFFF));
     }
 
     private TextView chipOnDark(String label, boolean on) {
@@ -415,6 +429,9 @@ class BiblePage extends MainActivity.Page {
         sv.addView(box);
         final AlertDialog[] dialog = new AlertDialog[1];
         List<Bible.Book> books = Bible.books(act);
+        TextView legend = Theme.text(act, "💡 = explanations ready for the whole book   ◐ = some chapters ready", 12, Theme.MUTED, false);
+        legend.setPadding(0, 0, 0, dp(6));
+        box.addView(legend);
         for (int part = 0; part < 2; part++) {
             box.addView(Theme.label(act, part == 0 ? "OLD TESTAMENT" : "NEW TESTAMENT"));
             GridLayout grid = new GridLayout(act);
@@ -422,7 +439,11 @@ class BiblePage extends MainActivity.Page {
             int from = part == 0 ? 0 : 39, to = part == 0 ? 39 : books.size();
             for (int i = from; i < to; i++) {
                 Bible.Book b = books.get(i);
-                TextView t = Theme.text(act, b.name, 13, Theme.NAVY, true);
+                int firstCh = Bible.chapterOrdinal(act, b.usfm, 1);
+                int ready = 0;
+                for (int c = 0; c < b.verseCounts.length; c++) if (Library.chapterReady(act, firstCh + c)) ready++;
+                String mark = ready == b.verseCounts.length ? " 💡" : ready > 0 ? " ◐" : "";
+                TextView t = Theme.text(act, b.name + mark, 13, Theme.NAVY, true);
                 t.setGravity(Gravity.CENTER);
                 t.setMaxLines(1);
                 t.setPadding(dp(4), dp(10), dp(4), dp(10));
@@ -457,10 +478,13 @@ class BiblePage extends MainActivity.Page {
         final AlertDialog[] dialog = new AlertDialog[1];
         for (int c = 1; c <= b.verseCounts.length; c++) {
             final int chapterNo = c;
-            TextView t = Theme.text(act, String.valueOf(c), 15, Theme.NAVY, true);
+            boolean ready = Library.chapterReady(act, Bible.chapterOrdinal(act, b.usfm, c));
+            TextView t = Theme.text(act, ready ? c + "💡" : String.valueOf(c), ready ? 13 : 15, Theme.NAVY, true);
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, dp(10), 0, dp(10));
-            t.setBackground(Theme.ripple(Theme.rounded(Theme.SKY, dp(10)), Theme.alpha(Theme.BLUE, 0.2f)));
+            GradientDrawable cbg = Theme.rounded(ready ? Theme.GOLD_LIGHT : Theme.SKY, dp(10));
+            if (ready) cbg.setStroke(dp(1), Theme.GOLD);
+            t.setBackground(Theme.ripple(cbg, Theme.alpha(Theme.BLUE, 0.2f)));
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
                     GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f));
             lp.width = 0;
@@ -472,7 +496,7 @@ class BiblePage extends MainActivity.Page {
             });
             grid.addView(t, lp);
         }
-        dialog[0] = new AlertDialog.Builder(act).setTitle(b.name).setView(sv)
+        dialog[0] = new AlertDialog.Builder(act).setTitle(b.name + "  ·  💡 = explanations ready").setView(sv)
                 .setNegativeButton("Back", (d, w) -> pickBook()).show();
     }
 }

@@ -62,19 +62,42 @@ class SettingsPage extends MainActivity.Page {
         // You
         LinearLayout you = section("👤  YOU");
         you.addView(caption("What should we call you?"));
+        LinearLayout nameRow = new LinearLayout(act);
+        nameRow.setOrientation(LinearLayout.HORIZONTAL);
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
         EditText name = new EditText(act);
         name.setSingleLine(true);
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        name.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         name.setHint("Your first name");
         name.setText(Prefs.name(act));
-        name.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void afterTextChanged(Editable s) {
-                Prefs.get(act).edit().putString(Prefs.NAME, s.toString().trim()).apply();
+        nameRow.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView save = Theme.text(act, "✓", 22, Theme.WHITE, true);
+        save.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
+        circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        circle.setColor(Theme.GOLD);
+        save.setBackground(Theme.ripple(circle, 0x33FFFFFF));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        sp.leftMargin = dp(10);
+        nameRow.addView(save, sp);
+        Runnable saveName = () -> {
+            String n = name.getText().toString().trim();
+            Prefs.get(act).edit().putString(Prefs.NAME, n).apply();
+            android.view.inputmethod.InputMethodManager imm = act.getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if (imm != null) imm.hideSoftInputFromWindow(name.getWindowToken(), 0);
+            name.clearFocus();
+            Toast.makeText(act, n.isEmpty() ? "Name cleared" : "Saved ✓  Nice to meet you, " + n + "!", Toast.LENGTH_SHORT).show();
+        };
+        save.setOnClickListener(v -> saveName.run());
+        name.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                saveName.run();
+                return true;
             }
+            return false;
         });
-        you.addView(name);
+        you.addView(nameRow);
 
         // Reading plan
         LinearLayout plan = section("📅  READING PLAN");
@@ -182,7 +205,7 @@ class SettingsPage extends MainActivity.Page {
         String libraryLine;
         if (!Library.configured()) libraryLine = "Not set up in this build";
         else if (Library.complete(act)) libraryLine = "Ready for every verse ✓";
-        else libraryLine = Math.round(Library.versesDone(act) * 100f / PlanMath.TOTAL_VERSES) + "% written so far";
+        else libraryLine = Library.percentDone(act) + "% written so far";
         about.addView(stat("Explanations", libraryLine));
         about.addView(stat("Version", BuildConfig.VERSION_NAME));
         android.widget.Button shareApp = Theme.button(act, "💌  Share Verse Alarm with friends", 1);
@@ -231,25 +254,54 @@ class SettingsPage extends MainActivity.Page {
             List<String> labels = new ArrayList<>();
             voiceNames.add("");
             labels.add("Phone default");
+            int offline = 0, online = 0;
             try {
                 if (tts.getVoices() != null) {
-                    List<Voice> list = new ArrayList<>(tts.getVoices());
-                    list.sort((a, b) -> a.getName().compareTo(b.getName()));
-                    int n = 0;
-                    for (Voice v : list) {
+                    List<Voice> list = new ArrayList<>();
+                    for (Voice v : tts.getVoices()) {
                         if (v.getLocale() == null || !"en".equals(v.getLocale().getLanguage())) continue;
-                        if (v.isNetworkConnectionRequired()) continue;
-                        n++;
+                        if (v.getFeatures() != null && v.getFeatures().contains("notInstalled")) continue;
+                        list.add(v);
+                    }
+                    // Offline voices first, then by country, then by name.
+                    list.sort((a, b) -> {
+                        if (a.isNetworkConnectionRequired() != b.isNetworkConnectionRequired()) {
+                            return a.isNetworkConnectionRequired() ? 1 : -1;
+                        }
+                        int c = a.getLocale().getDisplayCountry().compareTo(b.getLocale().getDisplayCountry());
+                        return c != 0 ? c : a.getName().compareTo(b.getName());
+                    });
+                    java.util.Map<String, Integer> perCountry = new java.util.HashMap<>();
+                    for (Voice v : list) {
+                        String country = v.getLocale().getDisplayCountry();
+                        if (country.isEmpty()) country = "English";
+                        int n = perCountry.containsKey(country) ? perCountry.get(country) + 1 : 1;
+                        perCountry.put(country, n);
                         voiceNames.add(v.getName());
-                        labels.add("Voice " + n + " (" + v.getLocale().getDisplayCountry() + ")"
-                                + (v.getQuality() >= Voice.QUALITY_HIGH ? " ★" : ""));
+                        labels.add(country + " · voice " + n
+                                + (v.getQuality() >= Voice.QUALITY_HIGH ? " ★" : "")
+                                + (v.isNetworkConnectionRequired() ? "  (needs internet)" : ""));
+                        if (v.isNetworkConnectionRequired()) online++; else offline++;
                     }
                 }
             } catch (Exception ignored) {
             }
             int sel = Math.max(0, voiceNames.indexOf(Prefs.voice(act)));
             final List<String> names = new ArrayList<>(voiceNames);
-            holder.addView(spinner(labels, sel, i -> Prefs.get(act).edit().putString(Prefs.VOICE, names.get(i)).apply()));
+            final boolean[] first = {true};
+            holder.addView(spinner(labels, sel, i -> {
+                Prefs.get(act).edit().putString(Prefs.VOICE, names.get(i)).apply();
+                if (first[0]) {
+                    first[0] = false; // the initial selection isn't a tap
+                } else {
+                    speakSample();
+                }
+            }));
+            holder.addView(hint((offline + online) + " English voices on this phone. Pick one to hear it."
+                    + (offline + online < 10 ? " Tap below to download more." : "")));
+            android.widget.Button more = Theme.button(act, "⬇  Get more voices", 2);
+            more.setOnClickListener(v -> installVoices());
+            holder.addView(more, Theme.matchWrap(act, 8));
         }));
         tts = mine[0];
     }
@@ -259,6 +311,23 @@ class SettingsPage extends MainActivity.Page {
         if (tts != null) {
             tts.shutdown();
             tts = null;
+        }
+    }
+
+    /** Opens the phone's voice download screen (Google's has many English voices, including Nigerian, UK and US). */
+    private void installVoices() {
+        try {
+            Intent i = new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+            Toast.makeText(act, "Choose English (Nigeria), (United States), (United Kingdom) and others, then come back.",
+                    Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            try {
+                act.startActivity(new Intent("com.android.settings.TTS_SETTINGS"));
+            } catch (Exception e2) {
+                Toast.makeText(act, "Open Settings and search \"Text-to-speech\" to download more voices.", Toast.LENGTH_LONG).show();
+            }
         }
     }
 

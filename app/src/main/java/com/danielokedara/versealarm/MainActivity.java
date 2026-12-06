@@ -123,20 +123,29 @@ public class MainActivity extends Activity {
         int[] icons = {Theme.ICON_ALARM, Theme.ICON_BOOK, Theme.ICON_SETTINGS};
         for (int i = 0; i < 3; i++) {
             final int index = i;
+            // Each tab: icon centred above its label, all tabs the same size so they line up.
             LinearLayout tab = new LinearLayout(this);
             tab.setOrientation(LinearLayout.VERTICAL);
             tab.setGravity(Gravity.CENTER);
-            tab.setPadding(0, Theme.dp(this, 8), 0, Theme.dp(this, 8));
             tab.setBackground(Theme.ripple(Theme.rounded(Theme.WHITE, 0), Theme.alpha(Theme.BLUE, 0.15f)));
             View pill = new View(this);
             tabIcons[i] = new Theme.Icon(icons[i], Theme.MUTED);
             pill.setBackground(tabIcons[i]);
-            tab.addView(pill, new LinearLayout.LayoutParams(Theme.dp(this, 26), Theme.dp(this, 26)));
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Theme.dp(this, 24), Theme.dp(this, 24));
+            ip.gravity = Gravity.CENTER_HORIZONTAL;
+            tab.addView(pill, ip);
             tabLabels[i] = Theme.text(this, names[i], 12, Theme.MUTED, true);
-            tab.addView(tabLabels[i]);
+            tabLabels[i].setGravity(Gravity.CENTER);
+            tabLabels[i].setSingleLine(true);
+            tabLabels[i].setIncludeFontPadding(false);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Theme.dp(this, 4);
+            tab.addView(tabLabels[i], lp);
             tab.setOnClickListener(v -> showTab(index));
             tabs[i] = tab;
-            nav.addView(tab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, Theme.dp(this, 60), 1f);
+            tp.setMargins(Theme.dp(this, 6), Theme.dp(this, 6), Theme.dp(this, 6), Theme.dp(this, 6));
+            nav.addView(tab, tp);
         }
         root.addView(nav, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 

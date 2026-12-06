@@ -46,7 +46,7 @@ public class AlarmActivity extends Activity implements AlarmState.Listener {
 
     private View buildUi() {
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Theme.NAVY, Theme.BLUE, 0xFF2F6BD1});
+                new int[]{Theme.NAVY, Theme.BLUE, Theme.BLUE_BRIGHT});
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);

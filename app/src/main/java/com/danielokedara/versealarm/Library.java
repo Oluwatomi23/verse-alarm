@@ -25,7 +25,7 @@ public final class Library {
     private Library() {}
 
     private static final String TAG = "VerseAlarm";
-    private static final long REFRESH_MS = 6 * 60 * 60 * 1000L;
+    private static final long REFRESH_MS = 60 * 60 * 1000L; // check for new explanations hourly
 
     private static long parsedAt = -1;
     private static BitSet explained;
@@ -129,6 +129,19 @@ public final class Library {
     public static synchronized boolean complete(Context ctx) {
         parse(ctx);
         return complete;
+    }
+
+    /** True if every verse of this chapter (ordinal) has its explanation written. */
+    public static boolean chapterReady(Context ctx, int ordinal) {
+        BitSet e = explainedVerses(ctx);
+        return e != null && e.get(Bible.chapterFirstVerse(ctx, ordinal));
+    }
+
+    /** Percentage of the Bible with explanations written (0-100). */
+    public static int percentDone(Context ctx) {
+        int done = versesDone(ctx);
+        if (done <= 0) return 0;
+        return Math.max(1, Math.round(done * 100f / PlanMath.TOTAL_VERSES));
     }
 
     public static synchronized int versesDone(Context ctx) {
