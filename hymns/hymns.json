@@ -1,3 +1,46 @@
 {
- "hymns": []
+ "hymns": [
+  {
+   "id": "blessed-assurance",
+   "title": "Blessed Assurance",
+   "file": "ready/blessed-assurance.mp3",
+   "seconds": 233,
+   "kb": 1827
+  },
+  {
+   "id": "pass-me-not-o-gentle-savior",
+   "title": "Pass Me Not, O Gentle Savior",
+   "file": "ready/pass-me-not-o-gentle-savior.mp3",
+   "seconds": 280,
+   "kb": 2189
+  },
+  {
+   "id": "the-old-rugged-cross",
+   "title": "The Old Rugged Cross",
+   "file": "ready/the-old-rugged-cross.mp3",
+   "seconds": 304,
+   "kb": 2377
+  },
+  {
+   "id": "there-shall-be-showers-of-blessing",
+   "title": "There shall be showers of Blessing",
+   "file": "ready/there-shall-be-showers-of-blessing.mp3",
+   "seconds": 173,
+   "kb": 1359
+  },
+  {
+   "id": "to-god-be-the-glory",
+   "title": "To God Be the Glory",
+   "file": "ready/to-god-be-the-glory.mp3",
+   "seconds": 228,
+   "kb": 1785
+  },
+  {
+   "id": "what-a-friend-we-have-in-jesus",
+   "title": "What A Friend We Have In Jesus",
+   "file": "ready/what-a-friend-we-have-in-jesus.mp3",
+   "seconds": 208,
+   "kb": 1631
+  }
+ ]
 }
