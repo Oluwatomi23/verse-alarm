@@ -1,11 +1,29 @@
 # Verse Alarm (Android)
 
-An alarm clock that wakes you with a soft chime, then **reads a Bible verse aloud**, followed by its **context, meaning and impact today**, and a short **prayer**.
+A Bible alarm clock and reading app in blue, white and champagne gold.
 
-- **Choose what to read:** a Bible section (the Gospels, Psalms, Wisdom, Paul's Letters, the Prophets…) or a theme (Faith, Peace & Anxiety, Strength, God's Promises…). The app works through it in a random order until it's finished, then moves on to the next part.
-- **Everyone gets their own verse.** No verse repeats until you've heard the whole Bible.
-- **No sign-ups or keys for your friends.** Explanations are written in advance on GitHub and downloaded by the app.
-- Shows on the lock screen with **Stop** and **Snooze**. Works offline with the KJV.
+**🏠 Alarm page**
+- Set your wake-up time and the days it repeats.
+- See today's reading, key verse and streak.
+- Choose what to read from beautiful cards: 13 Bible sections and 12 themes.
+
+**📖 Bible page**
+- Read the full Bible in KJV, WEB (modern English) and ASV, all offline.
+- Show several versions side by side.
+- Turn on 💡 Explanations to see the context, meaning, impact and a prayer under each verse.
+- Tap a verse to share it as an image, save it ⭐ or copy it.
+
+**⚙️ Settings page**
+- Your name, and the reading pace (1, 2 or 3 years for the whole Bible).
+- Whether the alarm reads the full passage or just the key verse.
+- Explanation on/off, gentle wake, vibrate, snooze length and repeats.
+- Bible version, voice and speaking speed, and reader text size.
+- Your journey stats.
+
+**⏰ The alarm**
+- A soft chime, then today's reading read aloud.
+- **Replay**, **Share** (as an image, to any app) and **Read** buttons, plus Stop and Snooze.
+- The reading plan covers the whole Bible in **2 years** (about 43 verses a day, in whole chapters). A section like the Gospels takes about 3 months at that pace. Themes give one verse a day.
 
 ---
 
@@ -59,9 +77,13 @@ Keep the two keystore files somewhere safe, like Google Drive. You need the same
 
 ---
 
-## Updating the app
+## Updating the app (with GitHub Desktop)
 
-Upload changed files to the repository (Add file → Upload files → Commit). A new version appears under Releases. Install it over the old one; settings and progress are kept.
+1. Open GitHub Desktop and click **Fetch origin**. If a **Pull origin** button appears, click it. This brings in the explanations GitHub has written.
+2. Unzip the new version.
+3. Copy **everything inside** the unzipped `VerseAlarm` folder into `Documents\GitHub\verse-alarm`, and choose **Replace** when Windows asks.
+4. In GitHub Desktop, type a summary like `Update app`, click **Commit to main**, then **Push origin**.
+5. In about 5–8 minutes the new version appears under **Releases**. Install it over the old one; your progress and settings are kept.
 
 ## Google Play (later)
 
@@ -82,6 +104,6 @@ You'll also need:
 - **Strict battery phones** (Tecno, Infinix, itel, Samsung, Xiaomi, Oppo): set Settings → Apps → Verse Alarm → Battery to **Unrestricted**.
 - **To change the voice:** go to Settings → search "Text-to-speech" → pick an engine and voice.
 - **Without internet** the alarm still rings and reads the KJV.
-- **NIV, NLT, MSG and other versions** appear if you add a `YVP_APP_KEY` secret (from platform.youversion.com) and rebuild. Without it the app offers KJV and WEB, which are both public domain.
+- **NIV, NASB, AMP, TPT and others** come from YouVersion. Add a `YVP_APP_KEY` secret (your App Key from platform.youversion.com) and rebuild. The app asks YouVersion which versions your key is licensed for and shows only those; if you later get NLT or MSG licensed, they appear automatically within a day. Without the key, the app offers KJV, WEB and ASV, which are public domain and work offline.
 
 Explanations are written by Google Gemini from the KJV text and may contain mistakes; always read Scripture in context.
