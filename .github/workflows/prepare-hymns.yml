@@ -1,0 +1,44 @@
+name: Prepare hymns
+
+# Runs when you upload hymn recordings to the hymns/ folder.
+# Shrinks them for phones and updates hymns/hymns.json, which the app reads.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "hymns/**"
+      - "!hymns/ready/**"
+      - "!hymns/hymns.json"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prepare-hymns
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Make sure ffmpeg is installed
+        run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+
+      - name: Prepare hymns
+        run: python3 tools/prepare_hymns.py
+
+      - name: Save to the repository
+        run: |
+          git config user.name "verse-hymns-bot"
+          git config user.email "verse-hymns-bot@users.noreply.github.com"
+          git add hymns
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "Hymns: $(python3 -c "import json;print(len(json.load(open('hymns/hymns.json'))['hymns']))") ready"
+            git pull --rebase
+            git push
+          fi
