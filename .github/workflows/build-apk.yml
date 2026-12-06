@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths-ignore:
       - "library/**"     # new explanations don't need a new app
+      - "hymns/**"       # nor do new hymns
+      - "tools/**"
       - "**.md"
   workflow_dispatch: {}
 
