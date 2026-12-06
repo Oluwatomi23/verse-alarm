@@ -53,7 +53,18 @@ public final class BuiltInSpeaker {
     private long framesWritten = 0;
 
     /** Loads the voice (takes a second or two). Call off the main thread. */
+    private static boolean libLoaded;
+
+    /** Loads the engine from the app's own libraries (the desktop loader in sherpa-onnx doesn't suit Android). */
+    private static synchronized void loadEngine() {
+        if (libLoaded) return;
+        com.k2fsa.sherpa.onnx.LibraryLoader.setAutoLoadEnabled(false);
+        System.loadLibrary("sherpa-onnx-jni");
+        libLoaded = true;
+    }
+
     public static BuiltInSpeaker create(Context ctx, BuiltInVoices.Voice v, float speed, boolean alarm, Listener l) {
+        loadEngine();
         OfflineTtsVitsModelConfig vits = OfflineTtsVitsModelConfig.builder()
                 .setModel(BuiltInVoices.model(ctx, v).getAbsolutePath())
                 .setTokens(BuiltInVoices.tokens(ctx, v).getAbsolutePath())
