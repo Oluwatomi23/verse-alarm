@@ -305,13 +305,6 @@ class SettingsPage extends MainActivity.Page {
             });
             about.addView(privacy, Theme.matchWrap(act, 8));
         }
-        android.widget.Button credits = Theme.button(act, "Voice credits & licences", 2);
-        credits.setOnClickListener(v -> new AlertDialog.Builder(act)
-                .setTitle("Credits")
-                .setMessage(BuiltInVoices.credits())
-                .setPositiveButton("OK", null)
-                .show());
-        about.addView(credits, Theme.matchWrap(act, 8));
         TextView foot = hint("Explanations are written by AI from the KJV text and may contain mistakes. "
                 + "Always read Scripture in context. KJV, ASV and WEB are public domain.");
         foot.setPadding(0, dp(12), 0, 0);
@@ -328,20 +321,21 @@ class SettingsPage extends MainActivity.Page {
         final String engine = Prefs.engine(act);
         final TextToSpeech[] mine = new TextToSpeech[1];
         TextToSpeech.OnInitListener listener = status -> act.main.post(() -> {
-            if (tts != mine[0]) return; // an older voice list finished loading; ignore it
+            if (destroyed || tts != mine[0]) return; // an older voice list finished loading; ignore it
             holder.removeAllViews();
             if (status != TextToSpeech.SUCCESS || tts == null) {
-                if (!engine.isEmpty() && !"builtin".equals(engine)) { // the chosen voice app is gone: go back to the phone default
-                    Prefs.get(act).edit().putString(Prefs.ENGINE, "").apply();
+                if (!engine.isEmpty()) { // the chosen voice app is gone: go back to the phone default
+                    Prefs.get(act).edit().putString(Prefs.ENGINE, "").putString(Prefs.VOICE, "").apply();
                     loadVoices(holder);
                     return;
                 }
-                holder.addView(hint("No text-to-speech voice found. Install \"Speech Services by Google\" from the Play Store."));
-                holder.addView(findVoiceAppsButton());
+                holder.addView(hint("No voice found on this phone. Open your phone's voice settings and turn on "
+                        + "Samsung or Google text-to-speech."));
+                holder.addView(phoneVoiceSettingsButton());
                 return;
             }
 
-            // Voice app (engine)
+            // Voice app: the phone's default, or one of the voice apps on the phone (e.g. Samsung, Google)
             List<TextToSpeech.EngineInfo> engines = new ArrayList<>();
             try {
                 engines.addAll(tts.getEngines());
@@ -349,8 +343,6 @@ class SettingsPage extends MainActivity.Page {
             }
             final List<String> enginePkgs = new ArrayList<>();
             List<String> engineLabels = new ArrayList<>();
-            enginePkgs.add("builtin");
-            engineLabels.add("✨ Verse Alarm voices (free, built in)");
             enginePkgs.add("");
             engineLabels.add("Phone default");
             for (TextToSpeech.EngineInfo e : engines) {
@@ -369,60 +361,25 @@ class SettingsPage extends MainActivity.Page {
                     loadVoices(holder);
                 }
             }));
-            holder.addView(hint(engines.size() + (engines.size() == 1 ? " voice app" : " voice apps")
-                    + " on this phone, plus Verse Alarm's own voices. Install more from the Play Store and they'll appear here."));
 
-            if ("builtin".equals(engine)) {
-                builtInList(holder);
-                return;
-            }
-
-            // Voices of that app
+            // Voices: only American and Nigerian English voices that work without internet
             voiceNames.clear();
             List<String> labels = new ArrayList<>();
             voiceNames.add("");
             labels.add("Default voice");
-            int count = 0;
-            try {
-                if (tts.getVoices() != null) {
-                    List<Voice> list = new ArrayList<>();
-                    for (Voice v : tts.getVoices()) {
-                        if (v.getLocale() == null) continue;
-                        String lang = v.getLocale().getLanguage();
-                        if (!lang.equals("en") && !lang.equals("eng") && !lang.equals("yo") && !lang.equals("yor")) continue;
-                        if (v.getFeatures() != null && v.getFeatures().contains("notInstalled")) continue;
-                        list.add(v);
-                    }
-                    // Nigerian voices first, then offline voices, then by country and name.
-                    list.sort((x, y) -> {
-                        boolean nx = "NG".equals(x.getLocale().getCountry()), ny = "NG".equals(y.getLocale().getCountry());
-                        if (nx != ny) return nx ? -1 : 1;
-                        if (x.isNetworkConnectionRequired() != y.isNetworkConnectionRequired()) {
-                            return x.isNetworkConnectionRequired() ? 1 : -1;
-                        }
-                        int c = x.getLocale().getDisplayCountry().compareTo(y.getLocale().getDisplayCountry());
-                        return c != 0 ? c : x.getName().compareTo(y.getName());
-                    });
-                    java.util.Map<String, Integer> perCountry = new java.util.HashMap<>();
-                    for (Voice v : list) {
-                        String country = v.getLocale().getDisplayCountry();
-                        String lang = v.getLocale().getLanguage();
-                        if (lang.startsWith("yo")) country = "Yoruba";
-                        if (country.isEmpty()) country = "English";
-                        if ("NG".equals(v.getLocale().getCountry())) country = "🇳🇬 Nigeria";
-                        int n = perCountry.containsKey(country) ? perCountry.get(country) + 1 : 1;
-                        perCountry.put(country, n);
-                        voiceNames.add(v.getName());
-                        labels.add(country + " · voice " + n
-                                + (v.getQuality() >= Voice.QUALITY_HIGH ? " ★" : "")
-                                + (v.isNetworkConnectionRequired() ? "  (needs internet)" : ""));
-                        count++;
-                    }
-                }
-            } catch (Exception ignored) {
+            int ng = 0, us = 0;
+            for (Voice v : VoiceRules.list(tts)) {
+                boolean nigerian = VoiceRules.isNigerian(v);
+                int n = nigerian ? ++ng : ++us;
+                voiceNames.add(v.getName());
+                labels.add((nigerian ? "🇳🇬 Nigerian voice " : "🇺🇸 American voice ") + n
+                        + (v.getQuality() >= Voice.QUALITY_HIGH ? " ★" : ""));
             }
             holder.addView(caption("Voice"));
             int sel = Math.max(0, voiceNames.indexOf(Prefs.voice(act)));
+            if (sel == 0 && !Prefs.voice(act).isEmpty()) { // the saved voice isn't allowed any more
+                Prefs.get(act).edit().putString(Prefs.VOICE, "").apply();
+            }
             final List<String> names = new ArrayList<>(voiceNames);
             final boolean[] first = {true};
             holder.addView(spinner(labels, sel, i -> {
@@ -433,144 +390,18 @@ class SettingsPage extends MainActivity.Page {
                     speakSample();
                 }
             }));
-            holder.addView(hint(count + " voices in this app. Pick one to hear it."));
-            android.widget.Button more = Theme.button(act, "⬇  Download more voices (incl. Nigerian English)", 2);
-            more.setOnClickListener(v -> installVoices());
-            holder.addView(more, Theme.matchWrap(act, 8));
-            holder.addView(findVoiceAppsButton());
+            String summary = (ng + us) == 0
+                    ? "No offline American or Nigerian voices in this voice app yet; the default voice will be used."
+                    : ng + " Nigerian and " + us + " American voices that work without internet. Pick one to hear it.";
+            if (ng == 0 && (ng + us) > 0) summary += " No Nigerian voice is installed in this voice app.";
+            holder.addView(hint(summary));
+            holder.addView(phoneVoiceSettingsButton());
         });
-        mine[0] = (engine.isEmpty() || "builtin".equals(engine))
-                ? new TextToSpeech(act, listener) : new TextToSpeech(act, listener, engine);
+        mine[0] = engine.isEmpty() ? new TextToSpeech(act, listener) : new TextToSpeech(act, listener, engine);
         tts = mine[0];
     }
 
-    // ------------------------------------------------------------------ Built-in voices
-
-    private BuiltInSpeaker sampleSpeaker;
-    private String sampleVoiceId;
-    private int sampleLoad;      // increases with each load, so slow loads that arrive late are discarded
     private boolean destroyed;
-
-    private void builtInList(LinearLayout holder) {
-        holder.addView(caption("Verse Alarm voices"));
-        holder.addView(hint("Free, natural voices that work offline. Tap one to download it (about 20 MB, once; Wi-Fi "
-                + "recommended), then tap again to hear it. The British and American packs hold 12 voices each, "
-                + "so one download unlocks all 12. Long-press a voice to delete its download."));
-        String selected = Prefs.builtInVoice(act);
-        String lastPack = "";
-        for (BuiltInVoices.Voice v : BuiltInVoices.all()) {
-            if (!v.pack.equals(lastPack) && (v.id.startsWith("vctk_") || v.id.startsWith("libri_"))) {
-                TextView group = Theme.label(act, v.id.startsWith("vctk_") ? "BRITISH VOICE PACK (12 VOICES)" : "AMERICAN VOICE PACK (12 VOICES)");
-                group.setPadding(0, dp(12), 0, dp(4));
-                holder.addView(group);
-            }
-            lastPack = v.pack;
-            boolean ready = BuiltInVoices.isDownloaded(act, v);
-            boolean isSel = v.id.equals(selected) && ready;
-            LinearLayout row = new LinearLayout(act);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12), dp(10), dp(12), dp(10));
-            android.graphics.drawable.GradientDrawable bg = Theme.rounded(isSel ? Theme.GOLD_LIGHT : Theme.SKY, dp(12));
-            if (isSel) bg.setStroke(dp(1.5f), Theme.GOLD);
-            row.setBackground(Theme.ripple(bg, Theme.alpha(Theme.BLUE, 0.15f)));
-            TextView name = Theme.text(act, (isSel ? "✓  " : "") + v.label, 15, Theme.NAVY, isSel);
-            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView status = Theme.text(act, ready ? (isSel ? "Selected" : "Ready ▶") : "⬇ " + v.sizeMb + " MB",
-                    13, ready ? Theme.BLUE : Theme.GOLD_DARK, true);
-            row.addView(status);
-            row.setOnClickListener(x -> {
-                if (BuiltInVoices.isDownloaded(act, v)) {
-                    Prefs.get(act).edit().putString(Prefs.BUILTIN_VOICE, v.id).apply();
-                    playBuiltInSample(v);
-                    loadVoices(holder);
-                } else {
-                    new AlertDialog.Builder(act)
-                            .setTitle("Download " + v.label + "?")
-                            .setMessage("About " + v.sizeMb + " MB, downloaded once. It then works without internet."
-                                    + (v.id.startsWith("vctk_") || v.id.startsWith("libri_") ? " This pack also unlocks 11 more voices." : ""))
-                            .setPositiveButton("Download", (d, w) -> downloadVoice(v, status, holder))
-                            .setNegativeButton("Cancel", null)
-                            .show();
-                }
-            });
-            row.setOnLongClickListener(x -> {
-                if (!BuiltInVoices.isDownloaded(act, v)) return false;
-                new AlertDialog.Builder(act)
-                        .setTitle("Delete this download?")
-                        .setMessage("Frees about " + v.sizeMb + " MB. You can download it again any time.")
-                        .setPositiveButton("Delete", (d, w) -> {
-                            BuiltInVoices.delete(act, v);
-                            loadVoices(holder);
-                        })
-                        .setNegativeButton("Cancel", null)
-                        .show();
-                return true;
-            });
-            LinearLayout.LayoutParams lp = Theme.matchWrap(act, 6);
-            holder.addView(row, lp);
-        }
-        long used = BuiltInVoices.usedBytes(act);
-        if (used > 0) holder.addView(hint(String.format(Locale.US, "Downloaded voices use %.0f MB.", used / 1048576.0)));
-    }
-
-    private void downloadVoice(BuiltInVoices.Voice v, TextView status, LinearLayout holder) {
-        status.setText("Starting…");
-        new Thread(() -> {
-            try {
-                BuiltInVoices.download(act, v, (percent, what) -> act.main.post(() -> status.setText(percent + "%")));
-                act.main.post(() -> {
-                    Prefs.get(act).edit().putString(Prefs.BUILTIN_VOICE, v.id).apply();
-                    Toast.makeText(act, v.label + " is ready ✓", Toast.LENGTH_SHORT).show();
-                    loadVoices(holder);
-                    playBuiltInSample(v);
-                });
-            } catch (Exception e) {
-                act.main.post(() -> {
-                    status.setText("⬇ Retry");
-                    Toast.makeText(act, "Download failed: " + e.getMessage() + ". Check your internet and try again.",
-                            Toast.LENGTH_LONG).show();
-                });
-            }
-        }, "voice-download").start();
-    }
-
-    private void playBuiltInSample(BuiltInVoices.Voice v) {
-        final String text = "Good morning. Welcome to the morning devotion for today. The Lord is my shepherd; I shall not want.";
-        if (sampleSpeaker != null && v.id.equals(sampleVoiceId)) {
-            sampleSpeaker.stop();
-            sampleSpeaker.speak(text, "sample");
-            return;
-        }
-        Toast.makeText(act, "Loading " + v.label + "…", Toast.LENGTH_SHORT).show();
-        final BuiltInSpeaker old = sampleSpeaker;
-        sampleSpeaker = null;
-        sampleVoiceId = null;
-        int style = Prefs.voiceStyle(act);
-        final float speed = Prefs.rate(act) / 100f * Devotion.rateFactor(style);
-        final int load = ++sampleLoad;
-        new Thread(() -> {
-            if (old != null) old.shutdown();
-            try {
-                BuiltInSpeaker sp = BuiltInSpeaker.create(act, v, speed, false, null);
-                act.main.post(() -> {
-                    if (destroyed || load != sampleLoad) { // a newer voice was picked, or the app closed
-                        new Thread(sp::shutdown).start();
-                        return;
-                    }
-                    if (sampleSpeaker != null) {
-                        final BuiltInSpeaker prev = sampleSpeaker;
-                        new Thread(prev::shutdown).start();
-                    }
-                    sampleSpeaker = sp;
-                    sampleVoiceId = v.id;
-                    sp.speak(text, "sample");
-                });
-            } catch (Throwable e) {
-                act.main.post(() -> Toast.makeText(act, "Couldn't start this voice on your phone.", Toast.LENGTH_LONG).show());
-            }
-        }, "voice-sample").start();
-    }
 
     @Override
     void onDestroy() {
@@ -579,75 +410,30 @@ class SettingsPage extends MainActivity.Page {
             tts.shutdown();
             tts = null;
         }
-        if (sampleSpeaker != null) {
-            final BuiltInSpeaker sp = sampleSpeaker;
-            sampleSpeaker = null;
-            new Thread(sp::shutdown).start();
-        }
     }
 
-    private View findVoiceAppsButton() {
-        android.widget.Button b = Theme.button(act, "🔎  Find voice apps in the Play Store", 2);
+    /** Opens the phone's text-to-speech settings (Samsung or Google), where voices are managed. */
+    private View phoneVoiceSettingsButton() {
+        android.widget.Button b = Theme.button(act, "⚙️  Phone voice settings (Samsung / Google)", 2);
         b.setOnClickListener(v -> {
             try {
-                act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=text%20to%20speech%20voices&c=apps")));
+                act.startActivity(new Intent("com.android.settings.TTS_SETTINGS"));
             } catch (Exception e) {
-                try {
-                    act.startActivity(new Intent(Intent.ACTION_VIEW,
-                            Uri.parse("https://play.google.com/store/search?q=text%20to%20speech%20voices&c=apps")));
-                } catch (Exception e2) {
-                    Toast.makeText(act, "Open the Play Store and search \"text to speech voices\".", Toast.LENGTH_LONG).show();
-                }
+                Toast.makeText(act, "Open Settings and search \"Text-to-speech\".", Toast.LENGTH_LONG).show();
             }
         });
         b.setLayoutParams(Theme.matchWrap(act, 8));
         return b;
     }
 
-    /** Opens the phone's voice download screen (Google's has many English voices, including Nigerian, UK and US). */
-    private void installVoices() {
-        try {
-            Intent i = new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            String engine = Prefs.engine(act);
-            if (!engine.isEmpty()) i.setPackage(engine);
-            act.startActivity(i);
-            Toast.makeText(act, "Choose English (Nigeria), (United States), (United Kingdom) and others, then come back.",
-                    Toast.LENGTH_LONG).show();
-        } catch (Exception e) {
-            try {
-                act.startActivity(new Intent("com.android.settings.TTS_SETTINGS"));
-            } catch (Exception e2) {
-                Toast.makeText(act, "Open Settings and search \"Text-to-speech\" to download more voices.", Toast.LENGTH_LONG).show();
-            }
-        }
-    }
-
     private void speakSample() {
-        if ("builtin".equals(Prefs.engine(act))) {
-            BuiltInVoices.Voice v = BuiltInVoices.selected(act);
-            if (v != null) {
-                sampleVoiceId = null; // reload with the current speed and style
-                playBuiltInSample(v);
-            } else {
-                Toast.makeText(act, "Pick and download a Verse Alarm voice first.", Toast.LENGTH_SHORT).show();
-            }
-            return;
-        }
         if (tts == null) return;
         int style = Prefs.voiceStyle(act);
         tts.setSpeechRate(Prefs.rate(act) / 100f * Devotion.rateFactor(style));
         tts.setPitch(Devotion.pitch(style));
-        String name = Prefs.voice(act);
-        try {
-            if (!name.isEmpty() && tts.getVoices() != null) {
-                for (Voice v : tts.getVoices()) if (v.getName().equals(name)) tts.setVoice(v);
-            } else {
-                tts.setLanguage(Locale.US);
-            }
-        } catch (Exception ignored) {
-        }
-        tts.speak("Good morning. Welcome to the morning devotion for today. The Lord is my shepherd; I shall not want.", TextToSpeech.QUEUE_FLUSH, null, "sample");
+        VoiceRules.apply(tts, Prefs.voice(act));
+        tts.speak("Good morning. Welcome to the morning devotion for today. The Lord is my shepherd; I shall not want.",
+                TextToSpeech.QUEUE_FLUSH, null, "sample");
     }
 
     // ------------------------------------------------------------------ Helpers

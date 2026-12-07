@@ -37,8 +37,7 @@ public final class Prefs {
     public static final String PRAYER = "prayer";              // include the prayer section
     public static final String VOICE_STYLE = "voice_style";    // index into Devotion.STYLE_NAMES
     public static final String HYMN_SOURCE = "hymn_source";    // 0 = all hymns, 1 = only mine, 2 = only the app's
-    public static final String ENGINE = "tts_engine";          // voice app package, "" = phone default, "builtin" = Verse Alarm voices
-    public static final String BUILTIN_VOICE = "builtin_voice"; // id from BuiltInVoices
+    public static final String ENGINE = "tts_engine";          // voice app package, "" = phone default
 
     public static SharedPreferences get(Context ctx) {
         return ctx.getApplicationContext().getSharedPreferences("verse_alarm", Context.MODE_PRIVATE);
@@ -71,8 +70,10 @@ public final class Prefs {
     public static boolean prayer(Context c) { return get(c).getBoolean(PRAYER, true); }
     public static int voiceStyle(Context c) { return get(c).getInt(VOICE_STYLE, 0); }
     public static int hymnSource(Context c) { return get(c).getInt(HYMN_SOURCE, 0); }
-    public static String engine(Context c) { return get(c).getString(ENGINE, ""); }
-    public static String builtInVoice(Context c) { return get(c).getString(BUILTIN_VOICE, ""); }
+    public static String engine(Context c) {
+        String e = get(c).getString(ENGINE, "");
+        return "builtin".equals(e) ? "" : e; // the downloadable voices were removed; use the phone's voice
+    }
     public static boolean readerExplain(Context c) { return get(c).getBoolean(READER_EXPLAIN, false); }
 
     /** Versions shown side by side in the Bible reader (at least one). */

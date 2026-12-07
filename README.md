@@ -108,14 +108,13 @@ You'll also need:
 
 Explanations are written by Google Gemini from the KJV text and may contain mistakes; always read Scripture in context.
 
-## Built-in voices
+## Voices
 
-Settings → Voice → Voice app → **✨ Verse Alarm voices** offers about 30 free, natural, offline voices (American and
-British, men and women), powered by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and
-[Piper](https://huggingface.co/rhasspy/piper-voices) voices. Each voice pack downloads once (about 20 MB). Only voices
-whose licences allow sharing are included; see Settings → About → Voice credits.
+Settings → Voice offers the phone's default voice and the voice apps already on the phone (such as Samsung or
+Google text-to-speech). Only **American and Nigerian English voices that work without internet** are listed, so the
+alarm never waits on a slow connection. The alarm says each sentence one at a time and tries a sentence again if
+the voice app stumbles, so nothing is skipped. Use "Phone voice settings" to manage the voices on the phone.
 
 ## Licence
 
-Verse Alarm is free software under the **GNU General Public License v3** (see `LICENSE`), because the built-in voice
-engine includes eSpeak NG (GPL-3.0).
+Verse Alarm is free software under the **GNU General Public License v3** (see `LICENSE`).

@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
         AlarmScheduler.scheduleNext(this);
         if (current >= 0) pages[current].onShow();
         new Thread(() -> {
+            VoiceRules.removeOldDownloads(this);
             Versions.refresh(this, false);
             Library.refresh(this, false);
             Hymns.refresh(this, false);
