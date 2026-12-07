@@ -31,44 +31,6 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
-      - name: Add the built-in voice engine (sherpa-onnx)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          V=1.13.8
-          R=k2fsa-src
-          mkdir -p $R voice-libs
-          # 1) The Java part of the engine (from the source code of that version)
-          curl -fsSL -o sherpa-src.tgz "https://github.com/k2-fsa/sherpa-onnx/archive/refs/tags/v$V.tar.gz"
-          tar xzf sherpa-src.tgz -C $R
-          SRC=$(find $R -type f -name OfflineTts.java -path '*/sherpa-onnx/java-api/*' -not -path '*example*' -printf '%h\n' | head -n 1)
-          if [ -z "$SRC" ]; then echo "::error::Couldn't find the sherpa-onnx Java files"; exit 1; fi
-          echo "Java API sources: $SRC"
-          mkdir -p app/src/main/java/com/k2fsa/sherpa/onnx
-          cp "$SRC"/*.java app/src/main/java/com/k2fsa/sherpa/onnx/
-          grep -lE '^import (javax\.sound|java\.awt|javax\.swing|java\.lang\.management|sun\.)' app/src/main/java/com/k2fsa/sherpa/onnx/*.java | xargs -r rm -v || true
-
-          # 2) The Android engine libraries (.so) from that version's release files
-          gh release view "v$V" --repo k2-fsa/sherpa-onnx --json assets -q '.assets[].name' > assets.txt
-          echo "Android-related release files:"; grep -i android assets.txt || true
-          ASSET=$(grep -E "^sherpa-onnx-v?$V-android\.tar\.bz2$" assets.txt | head -n 1)
-          [ -n "$ASSET" ] || ASSET=$(grep -iE '^sherpa-onnx-.*android.*\.tar\.bz2$' assets.txt | grep -viE 'rknn|qnn|ascend|static|termux|java|apk' | head -n 1)
-          [ -n "$ASSET" ] || ASSET=$(grep -iE '^sherpa-onnx-v?[0-9.]+\.aar$' assets.txt | head -n 1)
-          if [ -z "$ASSET" ]; then echo "::error::No Android engine files found in sherpa-onnx v$V"; exit 1; fi
-          echo "Using: $ASSET"
-          gh release download "v$V" --repo k2-fsa/sherpa-onnx --pattern "$ASSET" --dir voice-libs
-          case "$ASSET" in
-            *.aar) (cd voice-libs && unzip -q "$ASSET" 'jni/*') ;;
-            *) tar xjf "voice-libs/$ASSET" -C voice-libs ;;
-          esac
-          for a in arm64-v8a armeabi-v7a; do
-            D=$(find voice-libs -type f -name 'libsherpa-onnx-jni.so' -path "*/$a/*" -printf '%h\n' | head -n 1)
-            if [ -z "$D" ]; then echo "::error::No $a engine library in $ASSET"; find voice-libs -name '*.so' | head -n 40; exit 1; fi
-            mkdir -p app/src/main/jniLibs/$a
-            cp "$D"/*.so app/src/main/jniLibs/$a/
-          done
-          ls -la app/src/main/jniLibs/*
-
       - name: Restore signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
